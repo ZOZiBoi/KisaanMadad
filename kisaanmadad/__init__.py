@@ -1,0 +1,1 @@
+"""KisaanMadad application modules."""

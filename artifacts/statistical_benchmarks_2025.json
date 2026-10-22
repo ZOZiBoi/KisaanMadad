@@ -1,0 +1,87 @@
+{
+  "validation_year": 2025,
+  "training_data": "data/processed/mandi_prices_2010_2026.csv",
+  "training_data_sha256": "91bbbd246e4d317da1e7d96f0608bce539dde65ea2b1dd188cde51992f0cb76f",
+  "design": "fixed_origin_365_day_forecast_from_2024-12-31; scores use AMIS-reported validation dates in 2025",
+  "selection": "highest-observation-count market/commodity series per crop using pre-validation data",
+  "series": {
+    "cotton:vehari:seed_cotton_phutti": {
+      "train_observations": 2172,
+      "validation_observations": 135,
+      "last_train_date": "2024-12-29",
+      "last_train_price_pkr_per_kg": 181.25,
+      "persistence": {
+        "observations": 135,
+        "mae_pkr_per_kg": 14.619185185185184,
+        "rmse_pkr_per_kg": 21.262027898824005,
+        "wape_percent": 8.259993571435746
+      },
+      "prophet": {
+        "observations": 135,
+        "mae_pkr_per_kg": 68.41759994756913,
+        "rmse_pkr_per_kg": 71.20366525438317,
+        "wape_percent": 38.65666441606301
+      },
+      "prophet_interval_coverage_80": 0.037037037037037035,
+      "arima_1_1_1": {
+        "observations": 135,
+        "mae_pkr_per_kg": 14.698772911227318,
+        "rmse_pkr_per_kg": 21.302048859187177,
+        "wape_percent": 8.304961474718029
+      },
+      "arima_interval_coverage_80": 0.9629629629629629
+    },
+    "rice:rawalpindi:rice_irri": {
+      "train_observations": 4342,
+      "validation_observations": 356,
+      "last_train_date": "2024-12-31",
+      "last_train_price_pkr_per_kg": 150.0,
+      "persistence": {
+        "observations": 356,
+        "mae_pkr_per_kg": 24.702808988764048,
+        "rmse_pkr_per_kg": 27.458735128032767,
+        "wape_percent": 19.71537333709966
+      },
+      "prophet": {
+        "observations": 356,
+        "mae_pkr_per_kg": 65.80021869503655,
+        "rmse_pkr_per_kg": 69.21038065815826,
+        "wape_percent": 52.51531831159403
+      },
+      "prophet_interval_coverage_80": 0.0,
+      "arima_1_1_1": {
+        "observations": 356,
+        "mae_pkr_per_kg": 24.702808988764048,
+        "rmse_pkr_per_kg": 27.458735128032767,
+        "wape_percent": 19.71537333709966
+      },
+      "arima_interval_coverage_80": 0.16853932584269662
+    },
+    "wheat:layyah:wheat": {
+      "train_observations": 3853,
+      "validation_observations": 342,
+      "last_train_date": "2024-12-31",
+      "last_train_price_pkr_per_kg": 69.0,
+      "persistence": {
+        "observations": 342,
+        "mae_pkr_per_kg": 10.820906432748538,
+        "rmse_pkr_per_kg": 13.689039507269273,
+        "wape_percent": 15.077255273423576
+      },
+      "prophet": {
+        "observations": 342,
+        "mae_pkr_per_kg": 30.479913762260193,
+        "rmse_pkr_per_kg": 32.426341354288,
+        "wape_percent": 42.46903375069712
+      },
+      "prophet_interval_coverage_80": 0.12573099415204678,
+      "arima_1_1_1": {
+        "observations": 342,
+        "mae_pkr_per_kg": 10.848453733897644,
+        "rmse_pkr_per_kg": 13.71167686297759,
+        "wape_percent": 15.115638166215437
+      },
+      "arima_interval_coverage_80": 0.7485380116959064
+    }
+  }
+}

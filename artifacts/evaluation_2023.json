@@ -1,0 +1,80 @@
+{
+  "validation_period": {
+    "start": "2023-01-01",
+    "end": "2023-12-31"
+  },
+  "evaluation_design": "walk_forward_next_reported_observation; prior actual reported observations are available for each validation prediction",
+  "training_rows": 134890,
+  "validation_rows": 24145,
+  "overall": {
+    "model": {
+      "observations": 24145,
+      "mae_pkr_per_kg": 4.63959792039962,
+      "rmse_pkr_per_kg": 14.439518002011411,
+      "wape_percent": 2.0597297073774268,
+      "mean_absolute_percentage_error_percent": 27.306149550981385
+    },
+    "last_observation_baseline": {
+      "observations": 24145,
+      "mae_pkr_per_kg": 3.587181196935183,
+      "rmse_pkr_per_kg": 15.22745791338916,
+      "wape_percent": 1.592513791892706,
+      "mean_absolute_percentage_error_percent": 26.928866786232863
+    }
+  },
+  "by_crop": {
+    "cotton": {
+      "model": {
+        "observations": 1565,
+        "mae_pkr_per_kg": 7.935933347398802,
+        "rmse_pkr_per_kg": 18.38895899135308,
+        "wape_percent": 4.0758941366946555,
+        "mean_absolute_percentage_error_percent": 4.444533789049544
+      },
+      "last_observation_baseline": {
+        "observations": 1565,
+        "mae_pkr_per_kg": 7.348242811501597,
+        "rmse_pkr_per_kg": 20.811703475053317,
+        "wape_percent": 3.7740563685839277,
+        "mean_absolute_percentage_error_percent": 4.041650551463246
+      }
+    },
+    "rice": {
+      "model": {
+        "observations": 17828,
+        "mae_pkr_per_kg": 5.045975625895147,
+        "rmse_pkr_per_kg": 15.590730547743355,
+        "wape_percent": 1.9472112346793364,
+        "mean_absolute_percentage_error_percent": 36.020154161022575
+      },
+      "last_observation_baseline": {
+        "observations": 17828,
+        "mae_pkr_per_kg": 3.7483929773390177,
+        "rmse_pkr_per_kg": 16.27083194367551,
+        "wape_percent": 1.4464820004303622,
+        "mean_absolute_percentage_error_percent": 35.62059966088441
+      }
+    },
+    "wheat": {
+      "model": {
+        "observations": 4752,
+        "mae_pkr_per_kg": 2.0293987038954158,
+        "rmse_pkr_per_kg": 6.008314047295005,
+        "wape_percent": 1.8758667112638385,
+        "mean_absolute_percentage_error_percent": 2.1430928337274198
+      },
+      "last_observation_baseline": {
+        "observations": 4752,
+        "mae_pkr_per_kg": 1.7437163299663299,
+        "rmse_pkr_per_kg": 6.5037762793823015,
+        "wape_percent": 1.6117973323784867,
+        "mean_absolute_percentage_error_percent": 1.857797703347088
+      }
+    }
+  },
+  "model": "amis_punjab_pooled_hist_gradient_boosting_v1",
+  "training_data": "data/processed/mandi_prices_2018_2023.csv",
+  "training_rows_final": 159035,
+  "sklearn_version": "1.9.1",
+  "created_at_utc": "2026-10-22T15:48:21.398617+00:00"
+}
