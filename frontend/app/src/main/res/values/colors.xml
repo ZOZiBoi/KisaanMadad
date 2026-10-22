@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="km_forest">#14523A</color>
+    <color name="km_forest_dark">#0B2E22</color>
+    <color name="km_canvas">#F4F6F2</color>
+    <color name="km_wheat">#E5A823</color>
+</resources>
