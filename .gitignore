@@ -16,3 +16,22 @@ __pycache__/
 venv/
 .pytest_cache/
 .DS_Store
+
+# Local dev database
+*.db
+*.db-journal
+*.sqlite
+
+# Logs and local tooling
+*.log
+.idea/
+.vscode/
+.claude/
+
+# Android build outputs (see also frontend/.gitignore)
+*.apk
+*.aab
+frontend/.gradle/
+frontend/app/build/
+frontend/build/
+frontend/local.properties

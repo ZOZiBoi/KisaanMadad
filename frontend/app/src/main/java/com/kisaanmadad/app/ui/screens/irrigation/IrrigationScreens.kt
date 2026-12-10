@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.kisaanmadad.app.data.*
 import com.kisaanmadad.app.ui.components.*
 import com.kisaanmadad.app.ui.theme.*
+import kotlin.math.roundToInt
 
 // =============================================================================================
 // Irrigation scheduling (SRS 4.2.3, Use case 4.4)
@@ -38,39 +39,26 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
     var discharge by remember { mutableFloatStateOf(450f) }
     var selectedDay by remember { mutableIntStateOf(0) }
 
-    val nasaOk = AppState.nasaPowerAvailable && !AppState.offlineMode
-    val areaHa = area.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0
-    val plan = remember(crop, stage, areaHa, method, discharge, nasaOk, district) {
-        IrrigationEngine.plan(district, crop, stage, areaHa, method, discharge.toDouble(), nasaOk)
+    val weatherState = rememberWeather(district)
+    val weekDays = remember(weatherState.data) { weatherState.data?.let { IrrigationEngine.weatherDays(it.days) }.orEmpty() }
+    if (weekDays.isEmpty()) {
+        KmPage("Irrigation Planner", "This week's water schedule", showNavInset = false) {
+            OfflineBanner()
+            KmCard { RemotePlaceholder(weatherState, "the weather forecast") }
+        }
+        return
     }
-    val day = plan.days[selectedDay]
+    val inputsOn = AppState.nasaPowerAvailable && !AppState.offlineMode
+    val areaHa = area.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0
+    val plan = remember(crop, stage, areaHa, method, discharge, inputsOn, district, weekDays) {
+        IrrigationEngine.plan(district, crop, stage, areaHa, method, discharge.toDouble(), weekDays, inputsOn)
+    }
+    val day = plan.days[selectedDay.coerceIn(0, plan.days.lastIndex)]
 
-    KmPage("Irrigation Planner", "FAO-56 · weekly regional schedule", showNavInset = false, actions = {
-        CircleAction(Icons.Rounded.Cloud, "NASA POWER data", onClick = onOpenWeather)
+    KmPage("Irrigation Planner", "This week's water schedule", showNavInset = false, actions = {
+        CircleAction(Icons.Rounded.Cloud, "Weather", onClick = onOpenWeather)
     }) {
         OfflineBanner()
-
-        // ---------- ET0 method status (graceful degradation, Sec. 6.4.2) ----------
-        KmCard(color = if (nasaOk) LeafSoft.copy(alpha = 0.6f) else WarningSoft, border = if (nasaOk) Leaf.copy(alpha = 0.25f) else Warning.copy(alpha = 0.3f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(if (nasaOk) Icons.Rounded.SatelliteAlt else Icons.Rounded.Thermostat, if (nasaOk) Leaf else Warning, bg = Paper)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(plan.method.label, style = MaterialTheme.typography.titleSmall, color = Ink)
-                    Text(
-                        if (nasaOk) "Full NASA POWER inputs: Rs, T, RH, u₂ · ${plan.method.equation}"
-                        else "Wind/humidity unavailable — temperature-based estimate · ${plan.method.equation}",
-                        style = MaterialTheme.typography.bodySmall, color = InkSoft
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            KmDivider()
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                Text("Simulate NASA POWER outage", style = MaterialTheme.typography.bodySmall, color = InkSoft, modifier = Modifier.weight(1f))
-                KmSwitch(!AppState.nasaPowerAvailable) { AppState.nasaPowerAvailable = !it }
-            }
-        }
 
         // ---------- Inputs ----------
         KmCard {
@@ -79,7 +67,7 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Crop & command area", style = MaterialTheme.typography.titleMedium, color = Ink)
-                    Text("${district.name} · ${district.lat}°N ${district.lon}°E", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    Text("${district.name} district", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -91,10 +79,7 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
             FieldLabel("Growth stage")
             SegmentedControl(GrowthStage.entries.map { it.label.substringBefore("-").substringBefore(" ") }, stage.ordinal, { stage = GrowthStage.entries[it] }, accent = WaterDeep)
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${stage.label} (${stage.days}) · FAO-56 crop coefficient", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.weight(1f))
-                StatusPill("Kc = ${"%.2f".format(plan.kc)}", WaterDeep)
-            }
+            Text("${stage.label} · ${stage.days.replace(" d", " days")} after sowing", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 KmTextField(area, { v -> if (v.all(Char::isDigit) && v.length <= 7) area = v }, "Command area", Modifier.weight(1f), suffix = "ha", keyboardType = KeyboardType.Number)
@@ -106,14 +91,14 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
 
         // ---------- Weekly summary ----------
         GradientCard(KmBrush.irrigation) {
-            Eyebrow("Gross water requirement · next 7 days", Color.White.copy(alpha = 0.7f))
+            Eyebrow("Water needed · next 7 days", Color.White.copy(alpha = 0.7f))
             Text(plan.weeklyM3.m3Compact(), color = Color.White, style = MaterialTheme.typography.headlineLarge)
             Text("${plan.events} irrigation event(s) · ${plan.weeklyHours.one()} h of canal flow", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassStat("ET₀", "${plan.weeklyEt0.one()} mm", Modifier.weight(1f))
-                GlassStat("ETc", "${plan.weeklyEtc.one()} mm", Modifier.weight(1f))
-                GlassStat("Net need", "${plan.weeklyNetMm.one()} mm", Modifier.weight(1f))
+                GlassStat("Crop uses", "${plan.weeklyEtc.one()} mm", Modifier.weight(1f))
+                GlassStat("Rain helps", "${plan.days.sumOf { it.effectiveRain }.one()} mm", Modifier.weight(1f))
+                GlassStat("To apply", "${plan.weeklyNetMm.one()} mm", Modifier.weight(1f))
             }
         }
 
@@ -162,9 +147,9 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
                         Text("${d.weather.label}, ${d.weather.date}", style = MaterialTheme.typography.titleMedium, color = Ink)
                         Text(
                             when {
-                                d.irrigate -> "Irrigate — soil-water trigger reached"
-                                d.effectiveRain > 0 -> "Rain expected — ${d.effectiveRain.one()} mm effective"
-                                else -> "No irrigation — soil reserve adequate"
+                                d.irrigate -> "Irrigate: the soil is drying out"
+                                d.effectiveRain > 0 -> "Rain expected: ${d.effectiveRain.one()} mm reaches the crop"
+                                else -> "No irrigation needed"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (d.irrigate) Water else InkMuted
@@ -175,7 +160,7 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
                 if (d.irrigate) {
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DetailBox(Icons.Rounded.Water, d.grossM3.m3Compact(), "Gross volume", Water, Modifier.weight(1f))
+                        DetailBox(Icons.Rounded.Water, d.grossM3.m3Compact(), "Water", Water, Modifier.weight(1f))
                         DetailBox(Icons.Rounded.Schedule, "${d.hours.one()} h", "Flow duration", Violet, Modifier.weight(1f))
                         DetailBox(Icons.Rounded.WbTwilight, windowText(d.hours), "Window", WheatDeep, Modifier.weight(1f))
                     }
@@ -183,21 +168,15 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 KmDivider()
                 Spacer(Modifier.height(8.dp))
-                KeyValueRow("Tmax / Tmin", "${d.weather.tMax.one()}° / ${d.weather.tMin.one()}°C")
-                KeyValueRow("Relative humidity", if (nasaOk) "${d.weather.rhMean.toInt()}%" else "— (missing)", if (nasaOk) Ink else Warning)
-                KeyValueRow("Wind speed u₂", if (nasaOk) "${d.weather.windU2} m/s" else "— (missing)", if (nasaOk) Ink else Warning)
-                KeyValueRow("Solar radiation Rs", "${d.weather.solarRs} MJ/m²/day")
-                KeyValueRow("Precipitation", "${d.weather.precipMm} mm")
-                KmDivider()
-                KeyValueRow("ET₀ (${if (nasaOk) "Penman-Monteith" else "Hargreaves"})", "${"%.2f".format(d.et0)} mm/day", bold = true)
-                KeyValueRow("ETc = ${"%.2f".format(plan.kc)} × ET₀", "${"%.2f".format(d.etc)} mm/day", Water, bold = true)
-                KeyValueRow("Net irrigation need", "${"%.2f".format(d.netMm)} mm")
+                KeyValueRow("Weather", "${d.weather.tMax.roundToInt()}° / ${d.weather.tMin.roundToInt()}°" + if (d.weather.condition.isNotEmpty()) " · ${d.weather.condition}" else "")
+                KeyValueRow("Rain", "${d.weather.precipMm.one()} mm")
+                KeyValueRow("Crop water use", "${d.etc.one()} mm", Water, bold = true)
             }
         }
 
         // ---------- Weekly ETc chart ----------
         KmCard {
-            Text("Crop water demand (ETc, mm/day)", style = MaterialTheme.typography.titleSmall, color = Ink)
+            Text("Daily crop water use (mm)", style = MaterialTheme.typography.titleSmall, color = Ink)
             Spacer(Modifier.height(12.dp))
             BarChart(
                 values = plan.days.map { it.etc.toFloat() },
@@ -222,8 +201,8 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
                         Text(d.weather.date, style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("ETc ${"%.1f".format(d.etc)} mm", style = MaterialTheme.typography.bodyMedium, color = Ink)
-                        Text("ET₀ ${"%.1f".format(d.et0)} mm", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        Text("Uses ${"%.1f".format(d.etc)} mm", style = MaterialTheme.typography.bodyMedium, color = Ink)
+                        Text("${d.weather.tMax.roundToInt()}°" + if (d.weather.condition.isNotEmpty()) " · ${d.weather.condition}" else "", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
                     if (d.irrigate) {
                         Column(horizontalAlignment = Alignment.End) {
@@ -237,30 +216,6 @@ fun IrrigationScreen(onOpenWeather: () -> Unit) {
                 if (i < plan.days.lastIndex) KmDivider()
             }
         }
-
-        // ---------- Methodology ----------
-        SectionHeader("Methodology")
-        if (nasaOk) {
-            FormulaCard(
-                "FAO-56 Penman-Monteith (Eq. 5.2)",
-                "ET₀ = [0.408Δ(Rn − G) + γ·900/(T+273)·u₂(es − ea)]\n      / [Δ + γ(1 + 0.34u₂)]",
-                "Δ slope of vapour-pressure curve · Rn net radiation · G soil heat flux · γ psychrometric constant · u₂ wind at 2 m · (es − ea) vapour-pressure deficit.",
-                accent = Water,
-            )
-        } else {
-            FormulaCard(
-                "Hargreaves-Samani fallback (Eq. 5.3)",
-                "ET₀ = 0.0023 · Ra · (Tmean + 17.8) · √(Tmax − Tmin)",
-                "Ra extraterrestrial radiation (as equivalent evaporation) from latitude & day of year. Used when NASA POWER wind/humidity are unavailable.",
-                accent = Warning,
-            )
-        }
-        FormulaCard(
-            "Crop evapotranspiration (Eq. 5.4)",
-            "ETc = Kc × ET₀   ·   V = ETc(mm) × 10 × A(ha) / η",
-            "Gross volume V in m³ over area A with application efficiency η (${method.label}: ${(method.efficiency * 100).toInt()}%). Duration = V / (discharge × 101.94 m³/h per cusec).",
-            accent = WaterDeep,
-        )
     }
 }
 
@@ -289,86 +244,79 @@ private fun DetailBox(icon: ImageVector, value: String, label: String, tint: Col
 }
 
 // =============================================================================================
-// NASA POWER meteorological data viewer
+// District weather: Open-Meteo forecast and NASA POWER recent observations
 // =============================================================================================
 
 @Composable
 fun WeatherScreen(onBack: () -> Unit) {
     val district = AppState.district
-    val days = remember(district) { IrrigationEngine.weekWeather(district) }
-    val nasaOk = AppState.nasaPowerAvailable && !AppState.offlineMode
-    val ra = IrrigationEngine.extraterrestrialRadiation(district.lat, days.first().dayOfYear)
+    val state = rememberWeather(district)
+    val w = state.data
 
-    KmPage("Climate data", "NASA POWER · daily, 0.5° grid", onBack = onBack) {
+    KmPage("Weather", "Today, this week and the last month", onBack = onBack) {
         OfflineBanner()
+        if (w == null) {
+            KmCard { RemotePlaceholder(state, "the weather forecast") }
+            return@KmPage
+        }
+        val days = IrrigationEngine.weatherDays(w.days)
         GradientCard(KmBrush.irrigation) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Eyebrow("${district.name} district centroid", Color.White.copy(alpha = 0.7f))
-                    Text("${district.lat}°N, ${district.lon}°E", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                    Text("Elevation ${district.elevationM} m · Ra ${ra.one()} MJ/m²/day", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                    Eyebrow("${district.name} district", Color.White.copy(alpha = 0.7f))
+                    Text("${w.current.tempC?.let { "%.0f".format(it) } ?: "—"}° · ${w.current.condition ?: "—"}", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                    days.firstOrNull()?.let { today ->
+                        Text("High ${today.tMax.roundToInt()}° · Low ${today.tMin.roundToInt()}°", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                Icon(Icons.Rounded.SatelliteAlt, null, tint = Color.White, modifier = Modifier.size(42.dp))
+                Icon(weatherIcon(w.current.weatherCode, w.current.isDay), null, tint = Color.White, modifier = Modifier.size(42.dp))
             }
-            Spacer(Modifier.height(14.dp))
-            Text("Tmax trend (7 days)", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
-            Sparkline(days.map { it.tMax.toFloat() }, Color.White, Modifier.fillMaxWidth().height(60.dp))
+            if (days.size > 1) {
+                Spacer(Modifier.height(14.dp))
+                Text("Daily high, next ${days.size} days", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+                Sparkline(days.map { it.tMax.toFloat() }, Color.White, Modifier.fillMaxWidth().height(60.dp))
+            }
         }
-
-        SectionHeader("Parameters")
-        KmCard {
-            ParamRow("T2M_MAX / T2M_MIN", "Air temperature at 2 m", true)
-            ParamRow("ALLSKY_SFC_SW_DWN", "Solar radiation Rs", true)
-            ParamRow("PRECTOTCORR", "Corrected precipitation", true)
-            ParamRow("RH2M", "Relative humidity at 2 m", nasaOk)
-            ParamRow("WS2M", "Wind speed at 2 m", nasaOk)
-        }
-        if (!nasaOk) {
+        if (w.stale) {
             InfoBanner(
-                title = "Partial feed",
-                text = "Humidity and wind are missing, so irrigation uses the Hargreaves-Samani fallback until the full feed is restored.",
+                title = "Showing the last saved forecast",
+                text = "The forecast service did not respond; values are from the most recent successful update.",
                 icon = Icons.Rounded.Warning, color = Warning,
             )
         }
 
-        SectionHeader("7-day series")
-        days.forEach { d ->
+        w.recent?.let { r ->
+            SectionHeader("Last ${r.days} days")
+            KmCard {
+                KeyValueRow("Rain", "${r.rainMm.one()} mm (usually ${r.rainNormalMm.one()} mm)")
+                KeyValueRow("Average temperature", "${r.tempMeanC.one()}°C (${signed(r.tempAnomalyC)}°C vs usual)")
+            }
+        }
+
+        SectionHeader("${days.size}-day forecast")
+        w.days.zip(days).forEach { (raw, d) ->
             KmCard(padding = 14.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.width(62.dp)) {
                         Text(d.label, style = MaterialTheme.typography.titleSmall, color = Ink)
                         Text(d.date, style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
-                    Icon(if (d.precipMm > 2) Icons.Rounded.Umbrella else if (d.solarRs < 15) Icons.Rounded.Cloud else Icons.Rounded.WbSunny, null, tint = if (d.precipMm > 2) Teal else Wheat, modifier = Modifier.size(26.dp))
+                    Icon(weatherIcon(raw.weatherCode), null, tint = if (d.precipMm > 2) Teal else Wheat, modifier = Modifier.size(26.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${d.tMax.toInt()}° / ${d.tMin.toInt()}°", style = MaterialTheme.typography.titleMedium, color = Ink)
-                        Text("Rs ${d.solarRs} · P ${d.precipMm} mm", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(if (nasaOk) "${d.rhMean.toInt()}% RH" else "RH —", style = MaterialTheme.typography.bodySmall, color = if (nasaOk) InkSoft else Warning)
-                        Text(if (nasaOk) "${d.windU2} m/s" else "u₂ —", style = MaterialTheme.typography.bodySmall, color = if (nasaOk) InkSoft else Warning)
+                        Text("${d.tMax.toInt()}° / ${d.tMin.toInt()}° · ${d.condition}", style = MaterialTheme.typography.titleSmall, color = Ink)
+                        Text(
+                            "Rain ${d.precipMm.one()} mm" + (raw.precipProbability?.let { " · ${it.toInt()}% chance" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall, color = InkMuted,
+                        )
                     }
                 }
             }
         }
         Text(
-            "Note: NASA POWER's ~0.5° × 0.5° resolution can smooth localised micro-climates. Values are regional estimates for planning.",
+            "Forecasts cover the district as a whole and can miss local showers.",
             style = MaterialTheme.typography.bodySmall, color = InkMuted
         )
-    }
-}
-
-@Composable
-private fun ParamRow(code: String, desc: String, ok: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, null, tint = if (ok) Success else Warning, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(code, style = MaterialTheme.typography.labelLarge, color = Ink)
-            Text(desc, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-        }
-        Text(if (ok) "Available" else "Missing", style = MaterialTheme.typography.labelMedium, color = if (ok) Success else Warning)
     }
 }
 

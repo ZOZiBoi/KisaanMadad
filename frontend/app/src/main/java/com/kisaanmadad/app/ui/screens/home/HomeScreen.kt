@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,29 +27,53 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kisaanmadad.app.data.*
+import com.kisaanmadad.app.data.remote.CompareRowDto
+import com.kisaanmadad.app.data.remote.KisaanApi
 import com.kisaanmadad.app.navigation.Routes
 import com.kisaanmadad.app.ui.components.*
 import com.kisaanmadad.app.ui.theme.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(onNavigate: (String) -> Unit) {
     val district = AppState.district
-    val mandi = remember(district) { Mandis.firstOrNull { it.district == district.name } ?: Mandis[1] }
-    val forecasts = remember(mandi) { Commodity.entries.associateWith { ForecastEngine.forecast(it, mandi, 30) } }
-    val weather = remember(district) { IrrigationEngine.weekWeather(district) }
-    val today = weather.first()
-    val et0Today = remember(district) { IrrigationEngine.penmanMonteith(today, district) }
-    val plan = remember(district, AppState.nasaPowerAvailable, AppState.offlineMode) {
-        IrrigationEngine.plan(district, IrrigatedCrop.WHEAT, GrowthStage.DEVELOPMENT, AppState.jurisdictionHa, IrrigationMethod.FLOOD, 450.0, AppState.nasaPowerAvailable && !AppState.offlineMode)
+    // Market pulse: latest AMIS report and 6-month change at the nearest mandi with a current
+    // report (straight-line from the district centre).
+    val pulse = Commodity.entries.associateWith { c -> rememberRemote(c, district) { KisaanApi.compare(c.apiId, "6m", district.lat, district.lon) } }
+    val weatherState = rememberWeather(district)
+    val forecast = weatherState.data
+    val weekDays = remember(forecast) { forecast?.let { IrrigationEngine.weatherDays(it.days) }.orEmpty() }
+    val today = weekDays.firstOrNull()
+    val plan = remember(district, weekDays, AppState.nasaPowerAvailable, AppState.offlineMode) {
+        if (weekDays.isEmpty()) null
+        else IrrigationEngine.plan(district, IrrigatedCrop.WHEAT, GrowthStage.DEVELOPMENT, AppState.jurisdictionHa, IrrigationMethod.FLOOD, 450.0, weekDays, AppState.nasaPowerAvailable && !AppState.offlineMode)
     }
-    val recs = remember(district) {
-        RecommendationEngine.rank(RecommendationInput(district, Season.RABI, 11, 1000.0, WaterAvailability.MEDIUM, CriteriaWeights()))
+    val et0Today = plan?.days?.firstOrNull()?.et0
+    val cropContext = rememberRemote(district) { loadCropContext(district) }
+    val recs = remember(cropContext.data) {
+        cropContext.data?.let { ctx ->
+            RecommendationEngine.rank(RecommendationInput(district, Season.RABI, 11, 1000.0, WaterAvailability.MEDIUM, CriteriaWeights(), ctx.rabi, ctx.nearestMandiKm))
+        }.orEmpty()
+    }
+    // Alerts, expenses and the planner's mandi rate come from the server (cached for offline use).
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) {
+        runCatching { Sync.loadNotifications() }
+        runCatching { Sync.loadExpenses() }
+        // Show any alert triggered since the last background check (each is shown once).
+        AlertWorker.runNow(appContext)
+    }
+    LaunchedEffect(district, FinancePlan.commodity, FinancePlan.mandiId) {
+        if (FinancePlan.livePrice == null) runCatching { FinancePlan.loadPrice(district) }
     }
     val totalExpenses = AppState.expenses.sumOf { it.amount }
-    val revenue = FinanceEngine.revenue(8_250.0, ForecastEngine.latestPrice(Commodity.WHEAT))
-    val margin = (revenue - totalExpenses) / revenue * 100
+    val revenue = FinancePlan.revenue
+    val margin = revenue?.takeIf { it > 0 }?.let { (it - totalExpenses) / it * 100 }
     val unread = AppState.notices.count { it.unread }
-    val nextIrrigation = plan.days.firstOrNull { it.irrigate }
+    val nextIrrigation = plan?.days?.firstOrNull { it.irrigate }
 
     Column(
         Modifier
@@ -85,35 +110,54 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                     StatusPill("${district.name} · Rabi planning", Color.White, Color.White.copy(alpha = 0.16f), icon = Icons.Rounded.LocationOn)
                     Spacer(Modifier.weight(1f))
                     StatusPill(
-                        if (AppState.offlineMode) "Cached" else "Live",
-                        if (AppState.offlineMode) WarningSoft else Forest100,
+                        if (AppState.offlineMode || AppState.servedFromCache || forecast?.stale == true) "Cached" else "Live",
+                        if (AppState.offlineMode || AppState.servedFromCache || forecast?.stale == true) WarningSoft else Forest100,
                         Color.White.copy(alpha = 0.12f),
-                        icon = if (AppState.offlineMode) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,
+                        icon = if (AppState.offlineMode || AppState.servedFromCache || forecast?.stale == true) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,
                     )
                 }
                 Spacer(Modifier.height(18.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${today.tMax.toInt()}°", color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Bold, lineHeight = 56.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.padding(bottom = 8.dp)) {
-                        Text("Sunny, clear skies", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        Text("Low ${today.tMin.toInt()}° · ${today.date}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                val now = forecast?.current
+                if (forecast == null || now == null || today == null) {
+                    Text(
+                        if (weatherState.loading) "Loading the forecast…" else "Weather unavailable · tap to retry",
+                        color = Color.White, style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.clickable(enabled = !weatherState.loading) { weatherState.retry() },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                } else {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("${now.tempC?.roundToInt() ?: "—"}°", color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Bold, lineHeight = 56.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.padding(bottom = 8.dp).weight(1f)) {
+                            Text(now.condition ?: "—", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text("High ${today.tMax.roundToInt()}° · Low ${today.tMin.roundToInt()}° · ${today.date}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(weatherIcon(now.weatherCode, now.isDay), null, tint = Wheat, modifier = Modifier.size(54.dp).padding(bottom = 6.dp))
                     }
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Rounded.WbSunny, null, tint = Wheat, modifier = Modifier.size(54.dp).padding(bottom = 6.dp))
+                    Spacer(Modifier.height(18.dp))
+                    val rainToday = forecast.days.firstOrNull()
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.10f)).padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        HeroMetric(Icons.Rounded.Opacity, now.rhPct?.let { "${it.roundToInt()}%" } ?: "—", "Humidity")
+                        HeroMetric(Icons.Rounded.Air, now.windU2?.let { "${it.one()} m/s" } ?: "—", "Wind")
+                        HeroMetric(Icons.Rounded.Umbrella, "${(rainToday?.precipMm ?: 0.0).one()} mm", rainToday?.precipProbability?.let { "Rain · ${it.roundToInt()}%" } ?: "Rain today")
+                        HeroMetric(Icons.Rounded.WaterDrop, et0Today?.let { "${it.one()} mm" } ?: "—", "Crops lose")
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    forecast.recent?.let { r ->
+                        Text(
+                            "Last ${r.days} days: ${r.rainMm.roundToInt()} mm rain (usually ${r.rainNormalMm.roundToInt()} mm), ${abs(r.tempAnomalyC).one()}°C ${if (r.tempAnomalyC >= 0) "warmer" else "cooler"} than usual",
+                            color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    if (forecast.stale) {
+                        Text("Showing the last saved forecast", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.10f)).padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    HeroMetric(Icons.Rounded.Opacity, "${today.rhMean.toInt()}%", "Humidity")
-                    HeroMetric(Icons.Rounded.Air, "${today.windU2} m/s", "Wind u₂")
-                    HeroMetric(Icons.Rounded.LightMode, "${today.solarRs}", "Rs MJ/m²")
-                    HeroMetric(Icons.Rounded.WaterDrop, "${et0Today.one()} mm", "ET₀ today")
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("Source: NASA POWER · ${district.lat}°N, ${district.lon}°E · updated ${AppState.lastSync}", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.bodySmall)
             }
 
             // ---------- Priority alert ----------
@@ -148,8 +192,10 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Commodity.entries.forEach { c ->
-                val f = forecasts.getValue(c)
-                MarketCard(c, f) { onNavigate(Routes.FORECAST) }
+                val rows = pulse.getValue(c).data
+                val row = rows?.filter { it.current && it.distanceKm != null }?.minByOrNull { it.distanceKm!! }
+                    ?: rows?.maxByOrNull { it.reportCount }
+                MarketCard(c, row, pulse.getValue(c).error != null) { onNavigate(Routes.FORECAST) }
             }
         }
 
@@ -157,20 +203,21 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             // ---------- Modules ----------
             SectionHeader("Decision modules")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ModuleTile("Price\nForecast", "${Commodity.COTTON.label.substringBefore(" ")} ${"%+.1f".format(forecasts.getValue(Commodity.COTTON).changePct)}% · 30d", Icons.AutoMirrored.Rounded.ShowChart, KmBrush.forecast, Modifier.weight(1f)) { onNavigate(Routes.FORECAST) }
-                ModuleTile("Crop\nAdvisor", "Top pick: ${recs.first().crop.name} ${recs.first().score.toInt()}", Icons.Rounded.Grass, KmBrush.crops, Modifier.weight(1f)) { onNavigate(Routes.CROPS) }
+                ModuleTile("Mandi\nPrices", "Prices and outlook", Icons.AutoMirrored.Rounded.ShowChart, KmBrush.forecast, Modifier.weight(1f)) { onNavigate(Routes.FORECAST) }
+                ModuleTile("Crop\nAdvisor", recs.firstOrNull()?.let { "Top pick: ${it.crop.name} ${it.score.toInt()}" } ?: "Rank crops by district", Icons.Rounded.Grass, KmBrush.crops, Modifier.weight(1f)) { onNavigate(Routes.CROPS) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ModuleTile("Irrigation\nPlanner", "Next: ${nextIrrigation?.weather?.label ?: "No need"} · ${plan.weeklyEtc.one()} mm", Icons.Rounded.WaterDrop, KmBrush.irrigation, Modifier.weight(1f)) { onNavigate(Routes.IRRIGATION) }
-                ModuleTile("Financial\nPlanner", "Gross margin ${margin.one()}%", Icons.Rounded.Savings, KmBrush.finance, Modifier.weight(1f)) { onNavigate(Routes.FINANCE) }
+                ModuleTile("Irrigation\nPlanner", plan?.let { "Next: ${nextIrrigation?.weather?.label ?: "No need"} · ${it.weeklyEtc.one()} mm" } ?: "Waiting for forecast", Icons.Rounded.WaterDrop, KmBrush.irrigation, Modifier.weight(1f)) { onNavigate(Routes.IRRIGATION) }
+                ModuleTile("Financial\nPlanner", margin?.let { "Gross margin ${it.one()}%" } ?: "Revenue, costs, loans", Icons.Rounded.Savings, KmBrush.finance, Modifier.weight(1f)) { onNavigate(Routes.FINANCE) }
             }
 
             // ---------- Water plan ----------
             SectionHeader("This week's water plan", "Schedule", onAction = { onNavigate(Routes.IRRIGATION) })
-            KmCard(onClick = { onNavigate(Routes.IRRIGATION) }) {
+            if (plan == null) KmCard { RemotePlaceholder(weatherState, "the weather forecast", height = 120.dp) }
+            else             KmCard(onClick = { onNavigate(Routes.IRRIGATION) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Eyebrow("Gross requirement · wheat (development)")
+                        Eyebrow("Water needed this week · wheat")
                         Text(plan.weeklyM3.m3Compact(), style = MaterialTheme.typography.headlineSmall, color = Ink)
                         Text("${AppState.jurisdictionHa.grouped()} ha command area · ${plan.method.label.substringBefore(" (")}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
@@ -187,13 +234,14 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     LegendDot(Water, "Irrigation day")
-                    LegendDot(Water.copy(alpha = 0.45f), "Daily ETc (mm)")
+                    LegendDot(Water.copy(alpha = 0.45f), "Daily crop water use")
                 }
             }
 
             // ---------- Recommendations ----------
             SectionHeader("Rabi suitability · ${district.name}", "Details", onAction = { onNavigate(Routes.CROPS) })
-            KmCard {
+            if (recs.isEmpty()) RemotePlaceholder(cropContext, "crop suitability", height = 120.dp)
+            else KmCard {
                 recs.take(3).forEachIndexed { i, r ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Monogram(r.crop.name.take(2), r.crop.color, size = 40.dp)
@@ -209,25 +257,8 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             // ---------- Finance snapshot ----------
             SectionHeader("Financial snapshot", "Open", onAction = { onNavigate(Routes.FINANCE) })
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Projected revenue", revenue.pkrCompact(), Modifier.weight(1f), Icons.Rounded.TrendingUp, Leaf, "Wheat @ mandi rate")
+                StatTile("Projected revenue", revenue?.pkrCompact() ?: "—", Modifier.weight(1f), Icons.Rounded.TrendingUp, Leaf, "${FinancePlan.commodity.label.substringBefore(" (")} @ ${FinancePlan.mandiName.ifBlank { "mandi" }} rate")
                 StatTile("Tracked costs", totalExpenses.pkrCompact(), Modifier.weight(1f), Icons.Rounded.ReceiptLong, Clay, "${AppState.expenses.size} entries")
-            }
-
-            // ---------- Data provenance ----------
-            KmCard(color = Forest50, border = Forest100) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Hub, null, tint = Forest600, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Data sources", style = MaterialTheme.typography.titleSmall, color = Ink, modifier = Modifier.weight(1f))
-                    Text("Manage", style = MaterialTheme.typography.labelLarge, color = Forest600, modifier = Modifier.clickable { onNavigate(Routes.DATA_SYNC) })
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SourceChip("PAMRA", true)
-                    SourceChip("AMIS", true)
-                    SourceChip("NASA POWER", AppState.nasaPowerAvailable && !AppState.offlineMode)
-                    SourceChip("FAO-56", true)
-                }
             }
         }
     }
@@ -246,26 +277,34 @@ private fun HeroMetric(icon: ImageVector, value: String, label: String) {
 }
 
 @Composable
-private fun MarketCard(c: Commodity, f: ForecastSeries, onClick: () -> Unit) {
+private fun MarketCard(c: Commodity, row: CompareRowDto?, failed: Boolean, onClick: () -> Unit) {
     KmCard(Modifier.width(196.dp), onClick = onClick, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Monogram(c.short.take(1), c.color, size = 34.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(c.label.substringBefore(" ("), style = MaterialTheme.typography.titleSmall, color = Ink)
-                Text("per 40 kg", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                Text(
+                    row?.let { r -> r.name + (r.distanceKm?.let { " · ${it.toInt()} km" } ?: "") } ?: "per 40 kg",
+                    style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Rs ${f.current.grouped()}", style = MaterialTheme.typography.titleLarge, color = Ink)
+        if (row == null) {
+            Text(if (failed) "Couldn't load" else "Loading…", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.height(96.dp))
+            return@KmCard
+        }
+        Text("Rs ${row.latest.price.grouped()}", style = MaterialTheme.typography.titleLarge, color = Ink)
+        Text("per 40 kg · ${LocalDate.parse(row.latest.date).format(DateTimeFormatter.ofPattern("d MMM"))}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DeltaPill(f.changePct)
+            row.periodChangePct?.let { DeltaPill(it) }
             Spacer(Modifier.width(6.dp))
-            Text("30d median", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text(if (row.periodChangePct != null) "6 months" else "1 report in 6M", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
         Spacer(Modifier.height(10.dp))
-        Sparkline(f.history.takeLast(30) + f.median, c.color, Modifier.fillMaxWidth().height(44.dp))
+        if (row.sparkline.size > 1) Sparkline(row.sparkline, c.color, Modifier.fillMaxWidth().height(44.dp))
     }
 }
 
@@ -282,18 +321,6 @@ private fun ModuleTile(title: String, subtitle: String, icon: ImageVector, brush
     }
 }
 
-@Composable
-private fun SourceChip(name: String, ok: Boolean) {
-    Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(Paper).padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(if (ok) Success else Warning))
-        Spacer(Modifier.width(5.dp))
-        Text(name, style = MaterialTheme.typography.labelSmall, color = InkSoft)
-    }
-}
-
 // =============================================================================================
 // Notifications centre (price alerts, irrigation reminders, system events)
 // =============================================================================================
@@ -301,31 +328,24 @@ private fun SourceChip(name: String, ok: Boolean) {
 @Composable
 fun NotificationsScreen(onBack: () -> Unit) {
     var filter by remember { mutableIntStateOf(0) }
-    val filters = listOf("All", "Price", "Irrigation", "System")
-    val items = AppState.notices.filter {
-        when (filter) {
-            1 -> it.type == NoticeType.PRICE
-            2 -> it.type == NoticeType.IRRIGATION
-            3 -> it.type == NoticeType.SYSTEM || it.type == NoticeType.RECOMMENDATION
-            else -> true
-        }
-    }
+    val filters = listOf("All", "Unread")
+    val scope = rememberCoroutineScope()
+    val load = rememberRemote(Unit) { Sync.loadNotifications() }
+    val items = AppState.notices.filter { filter == 0 || it.unread }
     KmPage(
         "Notifications",
         "${AppState.notices.count { it.unread }} unread",
         onBack = onBack,
         actions = {
-            TextButton(onClick = {
-                val copy = AppState.notices.map { it.copy(unread = false) }
-                AppState.notices.clear(); AppState.notices.addAll(copy)
-            }) { Text("Mark all read", color = Forest600) }
+            TextButton(onClick = { scope.launch { runCatching { Sync.markAllRead() } } }) { Text("Mark all read", color = Forest600) }
         },
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             filters.forEachIndexed { i, f -> ChoiceChip(f, filter == i, { filter = i }) }
         }
         if (items.isEmpty()) {
-            KmCard { Text("Nothing here yet.", color = InkMuted) }
+            if (load.data == null && load.error != null) RemotePlaceholder(load, "notifications", height = 120.dp)
+            else KmCard { Text("No alerts yet. Add a price alert rule from Mandi Prices → Price alerts; you'll be notified when one triggers.", color = InkMuted) }
         }
         items.forEach { n ->
             val (icon, color) = when (n.type) {

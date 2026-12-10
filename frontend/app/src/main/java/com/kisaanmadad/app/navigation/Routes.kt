@@ -12,8 +12,7 @@ object Routes {
     const val SPLASH = "splash"
     const val ONBOARDING = "onboarding"
     const val LOGIN = "login"
-    const val OTP = "otp/{phone}"
-    fun otp(phone: String) = "otp/$phone"
+    const val OTP = "otp"
     const val PROFILE_SETUP = "profile_setup"
 
     const val HOME = "home"
@@ -22,7 +21,6 @@ object Routes {
     const val IRRIGATION = "irrigation"
     const val FINANCE = "finance"
 
-    const val MODEL_INSIGHTS = "model_insights"
     const val PRICE_ALERTS = "price_alerts"
     const val CROP_DETAIL = "crop_detail/{name}"
     fun cropDetail(name: String) = "crop_detail/$name"

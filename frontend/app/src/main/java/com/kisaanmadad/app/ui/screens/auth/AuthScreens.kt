@@ -44,6 +44,12 @@ import com.kisaanmadad.app.data.AppLanguage
 import com.kisaanmadad.app.data.AppState
 import com.kisaanmadad.app.data.Districts
 import com.kisaanmadad.app.data.grouped
+import com.kisaanmadad.app.data.remote.ApiException
+import com.kisaanmadad.app.data.remote.ConsentDto
+import com.kisaanmadad.app.data.remote.KisaanApi
+import com.kisaanmadad.app.data.remote.PendingLogin
+import com.kisaanmadad.app.data.remote.ProfileUpdate
+import com.kisaanmadad.app.data.remote.Session
 import com.kisaanmadad.app.ui.components.*
 import com.kisaanmadad.app.ui.theme.*
 import kotlinx.coroutines.delay
@@ -105,7 +111,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                 drawStopIndicator = {},
             )
             Spacer(Modifier.height(14.dp))
-            Text("Syncing PAMRA · AMIS · NASA POWER", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
+            Text("Loading the latest prices and weather", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -125,9 +131,9 @@ private data class OnboardPage(
 )
 
 private val pages = listOf(
-    OnboardPage("Price forecasting", "See mandi prices\nbefore they move", "30-day probabilistic forecasts for wheat, cotton and rice from a CNN-LSTM model trained on PAMRA & AMIS daily records.", Icons.AutoMirrored.Rounded.ShowChart, KmBrush.forecast, Wheat, listOf("CNN-LSTM", "95% intervals", "Price alerts")),
-    OnboardPage("Crop recommendation", "Plan the right crop\nfor every district", "A multi-criteria engine weighs climate, water availability, FAO crop calendars and mandi demand into one suitability index.", Icons.Rounded.Grass, KmBrush.crops, Leaf, listOf("MCDM scoring", "NASA POWER", "FAO calendars")),
-    OnboardPage("Irrigation scheduling", "Allocate water with\nscientific precision", "FAO-56 Penman-Monteith ET₀ with crop coefficients turns live weather into weekly volumes — with a Hargreaves fallback when data is missing.", Icons.Rounded.WaterDrop, KmBrush.irrigation, Water, listOf("FAO-56", "ETc = Kc × ET₀", "Works offline")),
+    OnboardPage("Mandi prices", "Track mandi prices\nwith context", "Daily prices from mandis across Punjab, where they are heading over the next days and months, and the nearest mandi with a better price.", Icons.AutoMirrored.Rounded.ShowChart, KmBrush.forecast, Wheat, listOf("1-year trends", "Months-ahead outlook", "Price alerts")),
+    OnboardPage("Crop recommendation", "Plan the right crop\nfor every district", "Weighs climate, water, sowing time and mandi demand to rank the crops that suit each district.", Icons.Rounded.Grass, KmBrush.crops, Leaf, listOf("Climate", "Water", "Market demand")),
+    OnboardPage("Irrigation scheduling", "Allocate water with\nconfidence", "Turns this week's weather forecast into how much water each crop needs, and when.", Icons.Rounded.WaterDrop, KmBrush.irrigation, Water, listOf("Live weather", "Weekly schedule", "Works offline")),
     OnboardPage("Financial planning", "Model revenue,\ncredit and costs", "Loan EMI calculators, revenue projections at live mandi rates and an expense tracker that computes gross margins instantly.", Icons.Rounded.Savings, KmBrush.finance, Violet, listOf("EMI", "Revenue", "Gross margin")),
 )
 
@@ -246,19 +252,43 @@ private fun FloatingChip(text: String, accent: Color) {
 }
 
 // =============================================================================================
-// Phone login (SRS 4.2.5-1)
+// Email login (SRS 4.2.5-1; OTP delivered by email instead of SMS)
 // =============================================================================================
 
+private val EmailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+
 @Composable
-fun LoginScreen(onContinue: (String) -> Unit) {
-    var phone by remember { mutableStateOf("") }
+fun LoginScreen(onContinue: () -> Unit) {
+    var email by remember { mutableStateOf(PendingLogin.email) }
     var loading by remember { mutableStateOf(false) }
-    val valid = phone.length == 10 && phone.startsWith("3")
-    LaunchedEffect(loading) {
-        if (loading) {
-            delay(900); loading = false; onContinue(phone)
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val trimmed = email.trim()
+    val valid = EmailPattern.matches(trimmed)
+
+    fun sendCode() {
+        loading = true
+        error = null
+        scope.launch {
+            try {
+                val response = KisaanApi.requestOtp(trimmed)
+                PendingLogin.email = trimmed
+                PendingLogin.requestId = response.requestId
+                PendingLogin.resendAfter = response.resendAfter
+                onContinue()
+            } catch (e: ApiException) {
+                // Coming back from the OTP screen within the resend window: the last code is still valid.
+                if (e.code == "OTP_RESEND_TOO_SOON" && PendingLogin.requestId.isNotEmpty() && PendingLogin.email.equals(trimmed, ignoreCase = true)) {
+                    onContinue()
+                } else {
+                    error = e.message
+                }
+            } finally {
+                loading = false
+            }
         }
     }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -268,50 +298,26 @@ fun LoginScreen(onContinue: (String) -> Unit) {
     ) {
         AuthHeader(
             title = "Welcome back",
-            subtitle = "Sign in with your official mobile number to access district-level intelligence.",
+            subtitle = "Sign in with your official email address to access district-level intelligence.",
         )
         Column(Modifier.padding(horizontal = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Spacer(Modifier.height(4.dp))
-            FieldLabel("Mobile number")
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(y = (-12).dp)) {
-                Row(
-                    Modifier
-                        .height(58.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Paper)
-                        .border(1.dp, Line, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("🇵🇰", fontSize = 18.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("+92", style = MaterialTheme.typography.titleMedium, color = Ink)
-                }
-                Spacer(Modifier.width(10.dp))
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { if (it.length <= 10 && it.all(Char::isDigit)) phone = it },
-                    modifier = Modifier.weight(1f).height(58.dp),
-                    placeholder = { Text("3XX XXXXXXX", color = InkMuted) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    textStyle = MaterialTheme.typography.titleMedium,
-                    trailingIcon = if (valid) ({ Icon(Icons.Rounded.CheckCircle, null, tint = Success) }) else null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Forest600, unfocusedBorderColor = Line,
-                        focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Forest600,
-                    ),
-                )
+            KmTextField(
+                email, { if (it.length <= 254) email = it.replace(" ", "") }, "Email address",
+                placeholder = "name@agripunjab.gov.pk", leading = Icons.Rounded.AlternateEmail,
+                keyboardType = KeyboardType.Email,
+            )
+            if (error != null) {
+                InfoBanner(text = error!!, icon = Icons.Rounded.ErrorOutline, color = Danger)
             }
             InfoBanner(
-                text = "We'll send a 6-digit one-time password (OTP) to verify this number. Standard SMS rates may apply.",
-                icon = Icons.Rounded.Sms,
+                text = "We'll email a 6-digit one-time password (OTP) to verify this address. It expires in 5 minutes.",
+                icon = Icons.Rounded.MarkEmailUnread,
                 color = Forest600,
             )
-            PrimaryButton("Send OTP", onClick = { loading = true }, enabled = valid, loading = loading, icon = Icons.Rounded.Lock)
+            PrimaryButton("Send OTP", onClick = ::sendCode, enabled = valid, loading = loading, icon = Icons.Rounded.Lock)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TrustBadge(Icons.Rounded.VerifiedUser, "TLS encrypted", Modifier.weight(1f))
+                TrustBadge(Icons.Rounded.VerifiedUser, if (com.kisaanmadad.app.BuildConfig.API_BASE_URL.startsWith("https")) "TLS encrypted" else "One-time code", Modifier.weight(1f))
                 TrustBadge(Icons.Rounded.PrivacyTip, "No PII without consent", Modifier.weight(1f))
             }
             Text(
@@ -385,20 +391,63 @@ private fun AuthHeader(title: String, subtitle: String, step: String? = null, on
 // =============================================================================================
 
 @Composable
-fun OtpScreen(phone: String, onBack: () -> Unit, onVerified: () -> Unit) {
+fun OtpScreen(onBack: () -> Unit, onVerified: (isNewUser: Boolean) -> Unit) {
     var code by remember { mutableStateOf("") }
-    var seconds by remember { mutableIntStateOf(45) }
+    var seconds by remember { mutableIntStateOf(PendingLogin.resendAfter) }
     var verifying by remember { mutableStateOf(false) }
+    var resending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(seconds) {
         if (seconds > 0) { delay(1000); seconds-- }
     }
-    LaunchedEffect(verifying) {
-        if (verifying) { delay(1100); verifying = false; onVerified() }
+
+    fun verify() {
+        verifying = true
+        error = null
+        scope.launch {
+            try {
+                val tokens = KisaanApi.verifyOtp(PendingLogin.requestId, PendingLogin.email, code)
+                AppState.email = PendingLogin.email
+                tokens.policymaker?.let(AppState::applyProfile)
+                Session.profileComplete = !tokens.isNewUser
+                onVerified(tokens.isNewUser)
+            } catch (e: ApiException) {
+                error = e.message
+                code = ""
+            } finally {
+                verifying = false
+            }
+        }
     }
-    val masked = if (phone.length == 10) "+92 ${phone.take(3)} ••• ••${phone.takeLast(2)}" else "+92 $phone"
+
+    fun resend() {
+        resending = true
+        error = null
+        notice = null
+        scope.launch {
+            try {
+                val response = KisaanApi.requestOtp(PendingLogin.email)
+                PendingLogin.requestId = response.requestId
+                seconds = response.resendAfter
+                code = ""
+                notice = "A new code is on its way. Earlier codes no longer work."
+            } catch (e: ApiException) {
+                error = e.message
+            } finally {
+                resending = false
+            }
+        }
+    }
+
+    val masked = PendingLogin.email.let { e ->
+        val at = e.indexOf('@')
+        if (at > 1) "${e.first()}•••${e.substring(at)}" else e
+    }
 
     Column(Modifier.fillMaxSize().background(Backdrop).verticalScroll(rememberScrollState()).imePadding()) {
-        AuthHeader("Verify your number", "Enter the 6-digit code sent to $masked", step = "Step 2 of 3", onBack = onBack)
+        AuthHeader("Verify your email", "Enter the 6-digit code sent to $masked", step = "Step 2 of 3", onBack = onBack)
         Column(Modifier.padding(24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             BasicTextField(
                 value = code,
@@ -431,12 +480,21 @@ fun OtpScreen(phone: String, onBack: () -> Unit, onVerified: () -> Unit) {
                     Text("Resend code in 0:${seconds.toString().padStart(2, '0')}", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
                 } else {
                     Text("Didn't get it? ", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
-                    Text("Resend OTP", style = MaterialTheme.typography.labelLarge, color = Forest600, modifier = Modifier.clickable { seconds = 45 })
+                    Text(
+                        if (resending) "Sending…" else "Resend OTP",
+                        style = MaterialTheme.typography.labelLarge, color = Forest600,
+                        modifier = Modifier.clickable(enabled = !resending, onClick = ::resend),
+                    )
                 }
             }
-            PrimaryButton("Verify & continue", onClick = { verifying = true }, enabled = code.length == 6, loading = verifying, icon = Icons.Rounded.VerifiedUser)
+            if (error != null) {
+                InfoBanner(text = error!!, icon = Icons.Rounded.ErrorOutline, color = Danger)
+            } else if (notice != null) {
+                InfoBanner(text = notice!!, icon = Icons.Rounded.MarkEmailUnread, color = Forest600)
+            }
+            PrimaryButton("Verify & continue", onClick = ::verify, enabled = code.length == 6, loading = verifying, icon = Icons.Rounded.VerifiedUser)
             InfoBanner(
-                text = "Demo build: any 6 digits will verify. Production uses token-based OTP via the FastAPI auth service.",
+                text = "Can't find the email? Check your spam or promotions folder. The code expires in 5 minutes.",
                 icon = Icons.Rounded.Info,
                 color = Water,
             )
@@ -459,19 +517,43 @@ fun ProfileSetupScreen(onBack: () -> Unit, onDone: () -> Unit, editMode: Boolean
     var location by remember { mutableStateOf(AppState.shareLocation) }
     var consent by remember { mutableStateOf(editMode) }
     var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(saving) {
-        if (saving) {
-            delay(900)
-            AppState.name = name.ifBlank { AppState.name }
-            AppState.designation = designation.ifBlank { AppState.designation }
-            AppState.department = department
-            AppState.district = district
-            AppState.jurisdictionHa = area.toDoubleOrNull() ?: AppState.jurisdictionHa
-            AppState.language = language
-            AppState.shareLocation = location
-            saving = false
-            onDone()
+    fun save() {
+        saving = true
+        error = null
+        // Keep the local copy current first (offline-first, Use case 4.6), then sync to PUT /me.
+        AppState.name = name.ifBlank { AppState.name }
+        AppState.designation = designation.ifBlank { AppState.designation }
+        AppState.department = department
+        AppState.district = district
+        AppState.jurisdictionHa = area.toDoubleOrNull() ?: AppState.jurisdictionHa
+        AppState.language = language
+        AppState.shareLocation = location
+        scope.launch {
+            try {
+                val saved = KisaanApi.updateMe(
+                    ProfileUpdate(
+                        name = AppState.name,
+                        designation = AppState.designation,
+                        department = AppState.department,
+                        districtId = AppState.district.id,
+                        jurisdictionHa = AppState.jurisdictionHa,
+                        prefLanguage = AppState.language.code.lowercase(),
+                        shareLocation = AppState.shareLocation,
+                        consent = ConsentDto(pii = consent),
+                    )
+                )
+                AppState.applyProfile(saved)
+                Session.profileComplete = true
+                onDone()
+            } catch (e: ApiException) {
+                // An existing profile edited offline stays saved locally; a new one must reach the server.
+                if (editMode && e.code == "NETWORK") onDone() else error = e.message
+            } finally {
+                saving = false
+            }
         }
     }
 
@@ -539,7 +621,7 @@ fun ProfileSetupScreen(onBack: () -> Unit, onDone: () -> Unit, editMode: Boolean
             }
 
             KmCard(padding = 8.dp) {
-                SettingRow(Icons.Rounded.MyLocation, "Use device location", "Refines NASA POWER coordinates beyond the district centroid", trailing = { KmSwitch(location) { location = it } })
+                SettingRow(Icons.Rounded.MyLocation, "Use device location", "Uses weather for your exact location", trailing = { KmSwitch(location) { location = it } })
             }
             if (!editMode) {
                 Text(
@@ -576,7 +658,7 @@ fun ProfileSetupScreen(onBack: () -> Unit, onDone: () -> Unit, editMode: Boolean
                 ) {
                     Checkbox(checked = consent, onCheckedChange = { consent = it }, colors = CheckboxDefaults.colors(checkedColor = Forest600))
                     Text(
-                        "I consent to storing my name, phone number and jurisdiction to personalise analytics. No other personal data is collected.",
+                        "I consent to storing my name, email address and jurisdiction to personalise analytics. No other personal data is collected.",
                         style = MaterialTheme.typography.bodySmall, color = InkSoft,
                     )
                 }
@@ -588,9 +670,16 @@ fun ProfileSetupScreen(onBack: () -> Unit, onDone: () -> Unit, editMode: Boolean
                     Text("Enter your full name to continue.", style = MaterialTheme.typography.bodySmall, color = InkSoft)
                 }
             }
+            if (error != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)) {
+                    Icon(Icons.Rounded.ErrorOutline, null, tint = Danger, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(error!!, style = MaterialTheme.typography.bodySmall, color = Danger)
+                }
+            }
             PrimaryButton(
                 if (editMode) "Save changes" else "Create profile",
-                onClick = { saving = true },
+                onClick = ::save,
                 enabled = canSubmit,
                 loading = saving,
                 icon = Icons.Rounded.Check,
@@ -617,7 +706,7 @@ private fun LoginPreview() = KisaanMadadTheme { LoginScreen {} }
 
 @Preview(showBackground = true, heightDp = 820)
 @Composable
-private fun OtpPreview() = KisaanMadadTheme { OtpScreen("3001234567", {}, {}) }
+private fun OtpPreview() = KisaanMadadTheme { OtpScreen({}, {}) }
 
 @Preview(showBackground = true, heightDp = 1100)
 @Composable

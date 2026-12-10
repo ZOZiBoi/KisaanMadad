@@ -28,12 +28,13 @@ import com.kisaanmadad.app.data.*
 import com.kisaanmadad.app.ui.components.*
 import com.kisaanmadad.app.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private val loadingSteps = listOf(
-    "Querying NASA POWER at district centroid…",
-    "Matching FAO crop-calendar thresholds…",
-    "Weighting mandi demand & proximity…",
-    "Ranking candidates by suitability index…",
+    "Checking the district's climate…",
+    "Matching sowing windows…",
+    "Weighing mandi demand…",
+    "Ranking crops…",
 )
 
 // =============================================================================================
@@ -52,24 +53,29 @@ fun CropRecommendationScreen(onOpenCrop: (String) -> Unit) {
     var running by remember { mutableStateOf(false) }
     var step by remember { mutableIntStateOf(0) }
 
-    fun input() = RecommendationInput(district, season, month, acres.toDoubleOrNull() ?: 0.0, water, weights)
+    // District climate normals (NASA POWER) and nearest-mandi distance come from the backend.
+    val context = rememberRemote(district) { loadCropContext(district) }
+    fun input(): RecommendationInput? = context.data?.let { ctx ->
+        RecommendationInput(district, season, month, acres.toDoubleOrNull() ?: 0.0, water, weights, ctx.climate(season), ctx.nearestMandiKm)
+    }
 
     // Show the last (or a default) analysis immediately; "Run" recomputes with a loading sequence.
-    val defaultInput = remember { input() }
-    val defaultResults = remember { RecommendationEngine.rank(defaultInput) }
+    val defaultInput = remember(context.data) { input() }
+    val defaultResults = remember(defaultInput) { defaultInput?.let(RecommendationEngine::rank).orEmpty() }
     LaunchedEffect(running) {
         if (running) {
             for (s in loadingSteps.indices) { step = s; delay(450) }
-            val i = input()
-            AppState.lastRecommendationInput = i
-            AppState.lastRecommendation = RecommendationEngine.rank(i)
+            input()?.let { i ->
+                AppState.lastRecommendationInput = i
+                AppState.lastRecommendation = RecommendationEngine.rank(i)
+            }
             running = false
         }
     }
     val results = AppState.lastRecommendation.ifEmpty { defaultResults }
     val ran: RecommendationInput? = AppState.lastRecommendationInput ?: defaultInput
 
-    KmPage("Crop Advisor", "Multi-criteria suitability · MCDM", showNavInset = false) {
+    KmPage("Crop Advisor", "Which crops suit this district", showNavInset = false) {
         OfflineBanner()
 
         // ---------- Inputs ----------
@@ -107,18 +113,17 @@ fun CropRecommendationScreen(onOpenCrop: (String) -> Unit) {
             ) {
                 Icon(Icons.Rounded.Balance, null, tint = Forest600, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Advanced: criteria weights", style = MaterialTheme.typography.labelLarge, color = Forest600, modifier = Modifier.weight(1f))
+                Text("What matters most", style = MaterialTheme.typography.labelLarge, color = Forest600, modifier = Modifier.weight(1f))
                 Icon(if (showWeights) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Forest600)
             }
             AnimatedVisibility(showWeights) {
                 val n = weights.normalized()
                 Column {
-                    LabeledSlider("α · Thermal suitability", "${(n.alpha * 100).toInt()}%", weights.alpha, { weights = weights.copy(alpha = it) }, 0f..1f, accent = Clay)
-                    LabeledSlider("β · Precipitation / water", "${(n.beta * 100).toInt()}%", weights.beta, { weights = weights.copy(beta = it) }, 0f..1f, accent = Water)
-                    LabeledSlider("γ · Market demand & proximity", "${(n.gamma * 100).toInt()}%", weights.gamma, { weights = weights.copy(gamma = it) }, 0f..1f, accent = Wheat)
-                    LabeledSlider("δ · Planting-window fit", "${(n.delta * 100).toInt()}%", weights.delta, { weights = weights.copy(delta = it) }, 0f..1f, accent = Violet)
-                    Text("Weights are normalised to sum to 100%.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                    TextButton(onClick = { weights = CriteriaWeights() }) { Text("Reset to tuned defaults", color = Forest600) }
+                    LabeledSlider("Temperature fit", "${(n.alpha * 100).toInt()}%", weights.alpha, { weights = weights.copy(alpha = it) }, 0f..1f, accent = Clay)
+                    LabeledSlider("Water", "${(n.beta * 100).toInt()}%", weights.beta, { weights = weights.copy(beta = it) }, 0f..1f, accent = Water)
+                    LabeledSlider("Market demand", "${(n.gamma * 100).toInt()}%", weights.gamma, { weights = weights.copy(gamma = it) }, 0f..1f, accent = Wheat)
+                    LabeledSlider("Sowing time", "${(n.delta * 100).toInt()}%", weights.delta, { weights = weights.copy(delta = it) }, 0f..1f, accent = Violet)
+                                        TextButton(onClick = { weights = CriteriaWeights() }) { Text("Reset", color = Forest600) }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -128,24 +133,25 @@ fun CropRecommendationScreen(onOpenCrop: (String) -> Unit) {
                 loading = running,
                 icon = Icons.Rounded.AutoAwesome,
                 container = Forest600,
-                enabled = (acres.toDoubleOrNull() ?: 0.0) > 0,
+                enabled = (acres.toDoubleOrNull() ?: 0.0) > 0 && context.data != null,
             )
         }
+        if (context.data == null) RemotePlaceholder(context, "district climate", height = 120.dp)
 
         if (results.isNotEmpty() && ran != null && !running) {
             val temp = results.first().seasonTemp
             val avail = results.first().waterAvailableMm
-            val rain = if (ran.season == Season.RABI) ran.district.rabiRainMm else ran.district.kharifRainMm
+            val rain = ran.climate.rainMm
 
             // ---------- Climate snapshot ----------
             SectionHeader("Climate inputs · ${ran.district.name}")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniStat(Icons.Rounded.Thermostat, "${temp.one()}°C", "Season mean", Clay, Modifier.weight(1f))
+                MiniStat(Icons.Rounded.Thermostat, "${temp.one()}°C", "Season normal", Clay, Modifier.weight(1f))
                 MiniStat(Icons.Rounded.Umbrella, "$rain mm", "Rainfall", Water, Modifier.weight(1f))
                 MiniStat(Icons.Rounded.Water, "$avail mm", "Total water", Teal, Modifier.weight(1f))
             }
             Text(
-                "NASA POWER climatology at ${ran.district.lat}°N, ${ran.district.lon}°E · canal allocation ${ran.water.canalMm} mm (${ran.water.label.lowercase()})",
+                "NASA POWER 1991–2020 season normals. Total includes ${ran.water.canalMm} mm of canal water (${ran.water.label.lowercase()} availability)",
                 style = MaterialTheme.typography.bodySmall, color = InkMuted
             )
 
@@ -173,21 +179,13 @@ fun CropRecommendationScreen(onOpenCrop: (String) -> Unit) {
             }
 
             // ---------- Ranked list ----------
-            SectionHeader("All candidates · ranked by Sc")
+            SectionHeader("All crops, best fit first")
             results.forEachIndexed { i, r -> RankedCropCard(i + 1, r) { onOpenCrop(r.crop.name) } }
 
-            val n = ran.weights.normalized()
-            FormulaCard(
-                "Suitability index (Eq. 5.1)",
-                "Sc = αW_T + βW_P + γW_M + δW_D\n   = ${n.alpha.fmt()}·W_T + ${n.beta.fmt()}·W_P + ${n.gamma.fmt()}·W_M + ${n.delta.fmt()}·W_D",
-                "W_T thermal fit to FAO optimal range · W_P water available vs crop need · W_M mandi demand & proximity · W_D sowing-window accuracy. Scores scaled to 0–100.",
-                accent = Leaf,
-            )
         }
     }
 }
 
-private fun Float.fmt() = "%.2f".format(this)
 
 @Composable
 private fun MiniStat(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, label: String, tint: Color, modifier: Modifier) {
@@ -231,10 +229,10 @@ private fun RankedCropCard(rank: Int, r: CropScore, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MicroBar("W_T", r.wT, Clay, Modifier.weight(1f))
-            MicroBar("W_P", r.wP, Water, Modifier.weight(1f))
-            MicroBar("W_M", r.wM, Wheat, Modifier.weight(1f))
-            MicroBar("W_D", r.wD, Violet, Modifier.weight(1f))
+            MicroBar("Temp", r.wT, Clay, Modifier.weight(1f))
+            MicroBar("Water", r.wP, Water, Modifier.weight(1f))
+            MicroBar("Market", r.wM, Wheat, Modifier.weight(1f))
+            MicroBar("Timing", r.wD, Violet, Modifier.weight(1f))
         }
     }
 }
@@ -265,8 +263,13 @@ private fun scoreColor(s: Double) = when {
 
 @Composable
 fun CropDetailScreen(name: String, onBack: () -> Unit, onPlanIrrigation: () -> Unit, onPlanFinance: () -> Unit) {
+    val context = rememberRemote(AppState.district) { loadCropContext(AppState.district) }
     val input = AppState.lastRecommendationInput
-        ?: RecommendationInput(AppState.district, Season.RABI, 11, 1000.0, WaterAvailability.MEDIUM, CriteriaWeights())
+        ?: context.data?.let { RecommendationInput(AppState.district, Season.RABI, 11, 1000.0, WaterAvailability.MEDIUM, CriteriaWeights(), it.rabi, it.nearestMandiKm) }
+    if (input == null) {
+        KmPage(name, "Loading district climate", onBack = onBack) { RemotePlaceholder(context, "district climate") }
+        return
+    }
     val all = AppState.lastRecommendation.ifEmpty { RecommendationEngine.rank(input) }
     val r = all.firstOrNull { it.crop.name == name }
         ?: RecommendationEngine.rank(input.copy(season = CandidateCrops.firstOrNull { it.name == name }?.season ?: input.season)).firstOrNull { it.crop.name == name }
@@ -304,16 +307,16 @@ fun CropDetailScreen(name: String, onBack: () -> Unit, onPlanIrrigation: () -> U
 
         SectionHeader("Criteria breakdown")
         KmCard {
-            CriterionRow("Thermal suitability · W_T", r.wT, Clay, "Season mean ${r.seasonTemp.one()}°C vs FAO optimum ${c.tOptMin.toInt()}–${c.tOptMax.toInt()}°C")
+            CriterionRow("Temperature", r.wT, Clay, "Season average ${r.seasonTemp.one()}°C; best ${c.tOptMin.toInt()}–${c.tOptMax.toInt()}°C")
             Spacer(Modifier.height(14.dp))
-            CriterionRow("Precipitation & water · W_P", r.wP, Water, "${r.waterAvailableMm} mm available vs ${c.waterNeedMm} mm seasonal requirement")
+            CriterionRow("Water", r.wP, Water, "${r.waterAvailableMm} mm available vs ${c.waterNeedMm} mm seasonal requirement")
             Spacer(Modifier.height(14.dp))
-            CriterionRow("Market demand & proximity · W_M", r.wM, Wheat, "Demand index ${(c.demandIndex * 100).toInt()} · nearest mandi ${input.district.mandiKm} km")
+            CriterionRow("Market demand", r.wM, Wheat, "Demand index ${(c.demandIndex * 100).toInt()} · nearest mandi ${input.mandiKm.roundToInt()} km")
             Spacer(Modifier.height(14.dp))
-            CriterionRow("Planting window · W_D", r.wD, Violet, "Target ${MonthNames[input.sowingMonth - 1]} vs FAO window ${MonthNames[c.sowStart - 1]}–${MonthNames[c.sowEnd - 1]}")
+            CriterionRow("Sowing time", r.wD, Violet, "Planned ${MonthNames[input.sowingMonth - 1]}; best ${MonthNames[c.sowStart - 1]}–${MonthNames[c.sowEnd - 1]}")
         }
 
-        SectionHeader("FAO crop calendar")
+        SectionHeader("Crop calendar")
         KmCard { CropCalendar(c, input.sowingMonth) }
 
         SectionHeader("Seasonal water balance")
@@ -338,9 +341,11 @@ fun CropDetailScreen(name: String, onBack: () -> Unit, onPlanIrrigation: () -> U
             StatTile("Total output", "${r.expectedOutputT.grouped()} t", Modifier.weight(1f), Icons.Rounded.Inventory2, Forest600, "${input.landAcres.grouped()} acres")
         }
         if (commodity != null) {
-            val price = ForecastEngine.latestPrice(commodity)
-            val rev = FinanceEngine.revenue(r.expectedOutputT, price)
-            StatTile("Gross revenue at today's mandi rate", rev.pkrCompact(), Modifier.fillMaxWidth(), Icons.Rounded.Payments, Violet, "Rs ${price.grouped()} / 40 kg · ${commodity.label}")
+            val latest = rememberRemote(commodity, input.district) { nearestMandiPrice(commodity, input.district) }
+            latest.data?.let { (mandi, price) ->
+                val rev = FinanceEngine.revenue(r.expectedOutputT, price)
+                StatTile("Gross revenue at today's mandi rate", rev.pkrCompact(), Modifier.fillMaxWidth(), Icons.Rounded.Payments, Violet, "Rs ${price.grouped()} / 40 kg · $mandi (AMIS)")
+            }
         }
 
         InfoBanner(

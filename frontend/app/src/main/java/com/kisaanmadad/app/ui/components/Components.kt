@@ -321,9 +321,9 @@ fun InfoBanner(
 /** Banner shown on data screens when the app is serving cached data (offline-first strategy). */
 @Composable
 fun OfflineBanner() {
-    AnimatedVisibility(AppState.offlineMode) {
+    AnimatedVisibility(AppState.offlineMode || AppState.servedFromCache) {
         InfoBanner(
-            title = "Offline — showing cached data",
+            title = if (AppState.offlineMode) "Offline mode — showing saved data" else "Can't reach the server — showing saved data",
             text = "Last synchronised ${AppState.lastSync}. Calculations continue locally; results refresh when you're back online.",
             icon = Icons.Rounded.CloudOff,
             color = Warning,
@@ -627,30 +627,6 @@ fun KeyValueRow(key: String, value: String, valueColor: Color = Ink, bold: Boole
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(key, style = MaterialTheme.typography.bodyMedium, color = InkSoft, modifier = Modifier.weight(1f))
         Text(value, style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium, color = valueColor, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
-    }
-}
-
-/** Formula display box used to explain methodology (FAO-56, EMI, MCDM). */
-@Composable
-fun FormulaCard(title: String, formula: String, legend: String, accent: Color = Forest600) {
-    KmCard(color = accent.copy(alpha = 0.06f), border = accent.copy(alpha = 0.18f)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Functions, null, tint = accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Ink)
-        }
-        Spacer(Modifier.height(10.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Paper)
-                .padding(horizontal = 12.dp, vertical = 12.dp)
-        ) {
-            Text(formula, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = Ink)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(legend, style = MaterialTheme.typography.bodySmall, color = InkSoft)
     }
 }
 

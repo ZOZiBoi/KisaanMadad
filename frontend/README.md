@@ -22,11 +22,12 @@ Native Android (Kotlin + Jetpack Compose, Material 3) UI for **KisaanMadad**, an
 
 ## Notes
 
-- **No backend yet.** Data comes from `data/` stand-ins that mirror the report's methodology so numbers on screen are computed, not hardcoded:
+- **Backend:** login (email OTP → profile), the Mandi Prices / Model insights screens and the Home market pulse call the FastAPI backend through `data/remote/KisaanApi.kt`. The base URL defaults to `http://10.0.2.2:8000/api/v1/` (the host machine from the emulator); for a phone on the same Wi-Fi, set `kisaanmadad.apiBaseUrl=http://<laptop-ip>:8000/api/v1/` in `~/.gradle/gradle.properties`. Debug builds allow plain HTTP; release builds don't.
+- **Still on stand-ins:** the other modules. Data comes from `data/` stand-ins that mirror the report's methodology so numbers on screen are computed, not hardcoded:
   - `IrrigationEngine` — FAO-56 Penman-Monteith, Hargreaves-Samani, ETc = Kc × ET₀, volume and canal-hours.
   - `RecommendationEngine` — additive MCDM, S_c = αW_T + βW_P + γW_M + δW_D.
   - `FinanceEngine` — EMI, revenue, Np.
-  - `ForecastEngine` — deterministic placeholder for the CNN-LSTM endpoint (benchmark table matches Table 9.1).
+  - `ForecastEngine` — placeholder prices still used by Finance and Crop detail.
   Replace these with FastAPI calls when the backend is ready.
 - **Offline / fallback demos:** Settings → *Offline mode* shows cached-data banners everywhere; Irrigation → *Simulate NASA POWER outage* switches to the Hargreaves fallback.
-- OTP is simulated — any 6 digits will verify.
+- OTP codes are emailed; without SMTP configured on the server they appear in the server log.

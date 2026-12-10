@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -69,128 +70,204 @@ private fun smoothPath(pts: List<Offset>): Path = Path().apply {
     }
 }
 
+/** One AMIS report on the price-history chart, positioned by epoch day. */
+data class ChartPoint(val day: Long, val price: Float, val flagged: Boolean = false)
+
 /**
- * Probabilistic forecast chart: solid historical line, shaded 95% interval and dashed median.
- * Drag across the chart to inspect a day — [onScrub] receives the index into history+forecast.
+ * The next-report forecast shown in the chart's "Next report" panel: the expected price, the
+ * calibrated interval (may be zero-wide when most reports repeat), and the range that held most
+ * actual moves.
+ */
+data class ChartForecast(
+    val median: Float,
+    val lower: Float,
+    val upper: Float,
+    val moveLower: Float? = null,
+    val moveUpper: Float? = null,
+)
+
+/**
+ * Date-scaled price history with a fixed-width "Next report" panel on the right.
+ *
+ * Points are placed by calendar day so AMIS reporting gaps stay visible: lines break where
+ * consecutive reports are more than [breakAfterDays] apart instead of being bridged. Flagged
+ * reports are hollow markers, excluded from the line and the y-range (clamped to the edge if they
+ * fall outside it). Selection indices run over [points], with `points.size` meaning the forecast.
  */
 @Composable
-fun ForecastChart(
-    history: List<Float>,
-    median: List<Float>,
-    lower: List<Float>,
-    upper: List<Float>,
+fun PriceHistoryChart(
+    points: List<ChartPoint>,
+    trend: List<ChartPoint>,
+    forecast: ChartForecast?,
+    fromDay: Long,
+    toDay: Long,
     color: Color,
-    modifier: Modifier = Modifier,
     selected: Int?,
     onScrub: (Int?) -> Unit,
+    dayLabel: (Long) -> String,
+    valueLabel: (Float) -> String,
+    modifier: Modifier = Modifier,
+    breakAfterDays: Int = 10,
 ) {
     val measurer = rememberTextMeasurer()
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(history, median) {
-        reveal.snapTo(0f)
-        reveal.animateTo(1f, tween(900))
-    }
-    val total = history.size + median.size
     val labelStyle = TextStyle(fontSize = 10.sp, color = InkMuted)
+    val zoneStyle = TextStyle(fontSize = 9.sp, color = color.darkened(), fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+    val daySpan = (toDay - fromDay).coerceAtLeast(1).toFloat()
+    val zoneFraction = if (forecast != null) 0.22f else 0f
+
+    fun nearest(px: Float, leftPad: Float, rightPad: Float, width: Float): Int? {
+        val chartW = width - leftPad - rightPad
+        val historyRight = leftPad + chartW * (1 - zoneFraction)
+        if (forecast != null && px > historyRight) return points.size
+        if (points.isEmpty()) return null
+        val day = fromDay + ((px - leftPad) / (historyRight - leftPad)).coerceIn(0f, 1f) * daySpan
+        return points.indices.minByOrNull { kotlin.math.abs(points[it].day - day) }
+    }
 
     Canvas(
         modifier
-            .pointerInput(total) {
-                detectDragGestures(
-                    onDragEnd = { onScrub(null) },
-                    onDragCancel = { onScrub(null) },
-                ) { change, _ ->
-                    val leftPad = 44.dp.toPx()
-                    val w = size.width - leftPad
-                    val idx = (((change.position.x - leftPad) / w) * (total - 1)).roundToInt().coerceIn(0, total - 1)
-                    onScrub(idx)
+            .pointerInput(points, forecast) {
+                val leftPad = 44.dp.toPx(); val rightPad = 4.dp.toPx()
+                detectDragGestures(onDragEnd = { onScrub(null) }, onDragCancel = { onScrub(null) }) { change, _ ->
+                    onScrub(nearest(change.position.x, leftPad, rightPad, size.width.toFloat()))
                 }
             }
-            .pointerInput(total) {
-                detectTapGestures { pos ->
-                    val leftPad = 44.dp.toPx()
-                    val w = size.width - leftPad
-                    onScrub((((pos.x - leftPad) / w) * (total - 1)).roundToInt().coerceIn(0, total - 1))
-                }
+            .pointerInput(points, forecast) {
+                val leftPad = 44.dp.toPx(); val rightPad = 4.dp.toPx()
+                detectTapGestures { pos -> onScrub(nearest(pos.x, leftPad, rightPad, size.width.toFloat())) }
             }
     ) {
         val leftPad = 44.dp.toPx()
+        val rightPad = 4.dp.toPx()
+        val topPad = 16.dp.toPx()
         val bottomPad = 22.dp.toPx()
-        val chartW = size.width - leftPad
+        val chartW = size.width - leftPad - rightPad
+        val historyRight = leftPad + chartW * (1 - zoneFraction)
         val chartH = size.height - bottomPad
-        val all = history + lower + upper
-        val minV = all.min() * 0.985f
-        val maxV = all.max() * 1.01f
+
+        val inRange = points.filterNot { it.flagged }.map { it.price } + trend.map { it.price } +
+            listOfNotNull(forecast?.lower, forecast?.upper, forecast?.moveLower, forecast?.moveUpper)
+        if (inRange.isEmpty()) return@Canvas
+        var minV = inRange.min()
+        var maxV = inRange.max()
+        val pad = maxOf((maxV - minV) * 0.08f, maxV * 0.01f)
+        minV -= pad; maxV += pad
         val span = maxV - minV
-        fun x(i: Int) = leftPad + i * chartW / (total - 1)
-        fun y(v: Float) = chartH - (v - minV) / span * chartH
+        fun x(day: Long) = leftPad + (day - fromDay) / daySpan * (historyRight - leftPad)
+        fun y(v: Float) = (topPad + (chartH - topPad) * (1 - (v - minV) / span)).coerceIn(topPad, chartH)
 
         // Grid + Y labels
         for (g in 0..4) {
             val v = minV + span * g / 4
             val gy = y(v)
-            drawLine(Line, Offset(leftPad, gy), Offset(size.width, gy), strokeWidth = 1f)
+            drawLine(Line, Offset(leftPad, gy), Offset(size.width - rightPad, gy), strokeWidth = 1f)
             val t = measurer.measure("%,d".format(v.roundToInt()), labelStyle)
             drawText(t, topLeft = Offset(0f, gy - t.size.height / 2))
         }
+        // X labels: window start, middle, end of the history part
+        listOf(fromDay, fromDay + (toDay - fromDay) / 2, toDay).forEachIndexed { i, day ->
+            val t = measurer.measure(dayLabel(day), labelStyle)
+            val tx = when (i) { 0 -> x(day); 2 -> x(day) - t.size.width; else -> x(day) - t.size.width / 2 }
+            drawText(t, topLeft = Offset(tx.coerceIn(0f, size.width - t.size.width), chartH + 4.dp.toPx()))
+        }
 
-        val cut = (total * reveal.value).toInt().coerceAtLeast(2)
-
-        // Interval band
-        val n0 = history.size - 1
-        if (cut > history.size) {
-            val visible = (cut - history.size).coerceAtMost(median.size)
-            val band = Path().apply {
-                moveTo(x(n0), y(history.last()))
-                for (i in 0 until visible) lineTo(x(history.size + i), y(upper[i]))
-                for (i in visible - 1 downTo 0) lineTo(x(history.size + i), y(lower[i]))
-                close()
+        // Lines broken at reporting gaps
+        fun drawSegments(series: List<ChartPoint>, lineColor: Color, width: Dp) {
+            var path: Path? = null
+            var last: ChartPoint? = null
+            var segmentLength = 0
+            fun flush() {
+                val l = last
+                if (path != null && segmentLength > 1) {
+                    drawPath(path!!, lineColor, style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                } else if (l != null && segmentLength == 1) {
+                    drawCircle(lineColor, width.toPx() * 1.2f, Offset(x(l.day), y(l.price)))
+                }
             }
-            drawPath(band, color.copy(alpha = 0.16f))
-            val up = Path().apply { moveTo(x(n0), y(history.last())); for (i in 0 until visible) lineTo(x(history.size + i), y(upper[i])) }
-            val lo = Path().apply { moveTo(x(n0), y(history.last())); for (i in 0 until visible) lineTo(x(history.size + i), y(lower[i])) }
-            drawPath(up, color.copy(alpha = 0.45f), style = Stroke(1.dp.toPx()))
-            drawPath(lo, color.copy(alpha = 0.45f), style = Stroke(1.dp.toPx()))
-            val med = Path().apply { moveTo(x(n0), y(history.last())); for (i in 0 until visible) lineTo(x(history.size + i), y(median[i])) }
-            drawPath(med, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))))
+            series.forEach { p ->
+                val prev = last
+                if (prev == null || p.day - prev.day > breakAfterDays) {
+                    flush()
+                    path = Path().apply { moveTo(x(p.day), y(p.price)) }
+                    segmentLength = 1
+                } else {
+                    path!!.lineTo(x(p.day), y(p.price))
+                    segmentLength++
+                }
+                last = p
+            }
+            flush()
+        }
+        drawSegments(points.filterNot { it.flagged }, Ink.copy(alpha = 0.45f), 1.5.dp)
+        drawSegments(trend, color, 2.5.dp)
+
+        // Flagged reports
+        points.filter { it.flagged }.forEach { p ->
+            val c = Offset(x(p.day), y(p.price))
+            drawCircle(Paper, 4.5.dp.toPx(), c)
+            drawCircle(Danger, 4.5.dp.toPx(), c, style = Stroke(1.8.dp.toPx()))
         }
 
-        // History line + fill
-        val histVisible = cut.coerceAtMost(history.size)
-        val hp = Path().apply {
-            moveTo(x(0), y(history[0]))
-            for (i in 1 until histVisible) lineTo(x(i), y(history[i]))
-        }
-        val hFill = Path().apply {
-            addPath(hp)
-            lineTo(x(histVisible - 1), chartH)
-            lineTo(x(0), chartH)
-            close()
-        }
-        drawPath(hFill, Brush.verticalGradient(listOf(Ink.copy(alpha = 0.08f), Color.Transparent), endY = chartH))
-        drawPath(hp, Ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val lastPoint = points.lastOrNull { !it.flagged }
 
-        // "Today" marker
-        drawLine(InkMuted, Offset(x(n0), 0f), Offset(x(n0), chartH), strokeWidth = 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-        val today = measurer.measure("Today", labelStyle.copy(color = InkSoft))
-        drawText(today, topLeft = Offset(x(n0) - today.size.width / 2, chartH + 4.dp.toPx()))
-        val past = measurer.measure("−${history.size}d", labelStyle)
-        drawText(past, topLeft = Offset(leftPad, chartH + 4.dp.toPx()))
-        val fut = measurer.measure("+${median.size}d", labelStyle)
-        drawText(fut, topLeft = Offset(size.width - fut.size.width, chartH + 4.dp.toPx()))
-        drawCircle(Ink, 4.dp.toPx(), Offset(x(n0), y(history.last())))
-        drawCircle(Color.White, 2.dp.toPx(), Offset(x(n0), y(history.last())))
+        // "Next report" panel
+        if (forecast != null) {
+            val zoneLeft = historyRight + 6.dp.toPx()
+            val zoneRight = size.width - rightPad
+            drawRoundRect(color.copy(alpha = 0.07f), Offset(zoneLeft, topPad - 12.dp.toPx()), Size(zoneRight - zoneLeft, chartH - topPad + 12.dp.toPx()), CornerRadius(10.dp.toPx()))
+            drawLine(color.copy(alpha = 0.5f), Offset(zoneLeft, topPad - 12.dp.toPx()), Offset(zoneLeft, chartH), strokeWidth = 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+            val title = measurer.measure("NEXT REPORT", zoneStyle)
+            drawText(title, topLeft = Offset((zoneLeft + zoneRight) / 2 - title.size.width / 2, topPad - 11.dp.toPx()))
+            val cx = (zoneLeft + zoneRight) / 2
+            val bandW = (zoneRight - zoneLeft) * 0.56f
+            if (forecast.moveLower != null && forecast.moveUpper != null) {
+                val top = y(forecast.moveUpper); val bottom = y(forecast.moveLower)
+                drawRoundRect(color.copy(alpha = 0.30f), Offset(cx - bandW / 2, top), Size(bandW, bottom - top), CornerRadius(6.dp.toPx()))
+                drawRoundRect(color.copy(alpha = 0.8f), Offset(cx - bandW / 2, top), Size(bandW, bottom - top), CornerRadius(6.dp.toPx()), style = Stroke(1.dp.toPx()))
+                val small = TextStyle(fontSize = 9.sp, color = InkSoft)
+                val hi = measurer.measure("%,d".format(forecast.moveUpper.roundToInt()), small)
+                val lo = measurer.measure("%,d".format(forecast.moveLower.roundToInt()), small)
+                drawText(hi, topLeft = Offset(cx - hi.size.width / 2, (top - hi.size.height - 1.dp.toPx()).coerceAtLeast(topPad)))
+                drawText(lo, topLeft = Offset(cx - lo.size.width / 2, (bottom + 1.dp.toPx()).coerceAtMost(chartH - lo.size.height)))
+            }
+            if (forecast.upper - forecast.lower > 0.5f) {
+                val top = y(forecast.upper); val bottom = y(forecast.lower)
+                drawRoundRect(color.copy(alpha = 0.7f), Offset(cx - bandW * 0.2f, top), Size(bandW * 0.4f, bottom - top), CornerRadius(4.dp.toPx()))
+            }
+            val my = y(forecast.median)
+            if (lastPoint != null) {
+                drawLine(color, Offset(x(lastPoint.day), y(lastPoint.price)), Offset(cx, my), strokeWidth = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+            }
+            // Expected price: a ring, matching the legend.
+            drawCircle(Color.White, 6.dp.toPx(), Offset(cx, my))
+            drawCircle(color.darkened(0.8f), 5.dp.toPx(), Offset(cx, my), style = Stroke(2.5.dp.toPx()))
+            val value = measurer.measure(valueLabel(forecast.median), TextStyle(fontSize = 10.sp, color = Ink, fontWeight = FontWeight.Bold))
+            drawText(value, topLeft = Offset((zoneLeft + 2.dp.toPx()).coerceAtLeast(cx - value.size.width / 2).coerceAtMost(zoneRight - value.size.width), (chartH - value.size.height - 2.dp.toPx())))
+        }
+
+        // Latest report
+        lastPoint?.let { p ->
+            drawCircle(Ink, 4.dp.toPx(), Offset(x(p.day), y(p.price)))
+            drawCircle(Color.White, 2.dp.toPx(), Offset(x(p.day), y(p.price)))
+        }
 
         // Scrub indicator
         if (selected != null) {
-            val v = if (selected < history.size) history[selected] else median[selected - history.size]
-            val sx = x(selected)
-            drawLine(color, Offset(sx, 0f), Offset(sx, chartH), strokeWidth = 2f)
-            drawCircle(Color.White, 7.dp.toPx(), Offset(sx, y(v)))
-            drawCircle(color, 5.dp.toPx(), Offset(sx, y(v)))
+            if (selected < points.size) {
+                val p = points[selected]
+                val sx = x(p.day)
+                drawLine(color.copy(alpha = 0.6f), Offset(sx, topPad), Offset(sx, chartH), strokeWidth = 2f)
+                drawCircle(Color.White, 7.dp.toPx(), Offset(sx, y(p.price)))
+                drawCircle(color, 5.dp.toPx(), Offset(sx, y(p.price)))
+            } else if (forecast != null) {
+                val zoneLeft = historyRight + 6.dp.toPx()
+                drawRoundRect(color, Offset(zoneLeft, topPad - 12.dp.toPx()), Size(size.width - rightPad - zoneLeft, chartH - topPad + 12.dp.toPx()), CornerRadius(10.dp.toPx()), style = Stroke(2.dp.toPx()))
+            }
         }
     }
 }
+
+private fun Color.darkened(f: Float = 0.7f) = Color(red * f, green * f, blue * f, alpha)
 
 /** Vertical bars with labels; values are normalised to the max. */
 @Composable
@@ -286,9 +363,11 @@ fun DonutChart(
 
 /** Small horizontal legend item. */
 @Composable
-fun LegendDot(color: Color, label: String, dashed: Boolean = false) {
+fun LegendDot(color: Color, label: String, dashed: Boolean = false, hollow: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (dashed) {
+        if (hollow) {
+            Canvas(Modifier.size(10.dp)) { drawCircle(color, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(1.8.dp.toPx())) }
+        } else if (dashed) {
             Canvas(Modifier.size(width = 16.dp, height = 8.dp)) {
                 drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f)))
             }

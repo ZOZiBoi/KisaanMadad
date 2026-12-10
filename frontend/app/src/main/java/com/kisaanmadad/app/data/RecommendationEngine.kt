@@ -63,6 +63,9 @@ data class CriteriaWeights(val alpha: Float = 0.30f, val beta: Float = 0.30f, va
     }
 }
 
+/** Season normal for a district: NASA POWER 1991-2020 mean temperature and seasonal rain (GET /reference/district-climate). */
+data class SeasonClimate(val meanTempC: Double, val rainMm: Int)
+
 data class RecommendationInput(
     val district: District,
     val season: Season,
@@ -70,6 +73,9 @@ data class RecommendationInput(
     val landAcres: Double,
     val water: WaterAvailability,
     val weights: CriteriaWeights,
+    val climate: SeasonClimate,
+    /** Straight-line distance from the district centre to the nearest reporting mandi (GET /reference/mandis). */
+    val mandiKm: Double,
 )
 
 data class CropScore(
@@ -89,16 +95,15 @@ object RecommendationEngine {
 
     fun rank(input: RecommendationInput): List<CropScore> {
         val w = input.weights.normalized()
-        val d = input.district
-        val temp = if (input.season == Season.RABI) d.rabiMeanTemp else d.kharifMeanTemp
-        val rain = if (input.season == Season.RABI) d.rabiRainMm else d.kharifRainMm
+        val temp = input.climate.meanTempC
+        val rain = input.climate.rainMm
         val available = rain + input.water.canalMm
 
         return CandidateCrops.filter { it.season == input.season }.map { c ->
             val wT = thermal(temp, c)
             val ratio = available.toDouble() / c.waterNeedMm
             val wP = if (ratio >= 1) 1.0 - min(0.15, (ratio - 1) * 0.05) else ratio.pow(1.3)
-            val proximity = 1 - min(0.35, d.mandiKm / 60.0)
+            val proximity = 1 - min(0.35, input.mandiKm / 60.0)
             val wM = c.demandIndex * 0.7 + proximity * 0.3
             val wD = window(input.sowingMonth, c)
             val s = (w.alpha * wT + w.beta * wP + w.gamma * wM + w.delta * wD) * 100

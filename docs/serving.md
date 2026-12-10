@@ -1,61 +1,36 @@
 # Backend and app integration
 
-## Recommended deployment
+## Deployment
 
-Train the shared price model in a controlled backend/CI job, then deploy its versioned artifacts with the backend. Load them once when the service starts; do not retrain for each request. The training inputs are AMIS market histories across Punjab, while each phone only has a partial cache. Central training keeps forecasts consistent across users and lets the team validate and roll back model versions.
+Train centrally with `scripts/train_forecaster.py` (next report) and `scripts/train_outlook.py` (1–12 months), and deploy their versioned artifacts with the backend. The service loads them once at startup and never retrains per request. Each phone only has a partial cache, so central training keeps forecasts consistent across users and lets the team validate and roll back model versions.
 
-On each forecast request, the backend should query its own price store for the requested market and commodity and call the shared forecasting helper:
+Keep these files together in each model release:
 
-```python
-from kisaanmadad.forecasting import forecast_next_observation, load_bundle
+- `artifacts/price_forecaster.joblib`: per-crop policy, interval calibration, movement calibration, test coverage, training-data hash
+- `artifacts/cnn_lstm_forecaster.pt`: weights; `load_bundle` refuses a checkpoint whose hash does not match the bundle
+- `artifacts/forecast_evaluation.json`: design, validation and test metrics shown on the Model insights screen
+- `artifacts/outlook.joblib`: long-range served method per crop and horizon, seasonal-norm tables, CQR margins, training-data hash
+- `artifacts/outlook_evaluation.json`: the 2019–2025 year-by-year backtest shown with each long-range horizon
+- `artifacts/outlook_cnn_lstm_*.pt`: only when a long-range CNN-LSTM is served
+- `data/processed/nasa_power_daily.csv`: weather history for the climate context and features; the API refreshes the last 60 days at startup
 
-bundle = load_bundle("artifacts/price_forecaster.joblib")  # startup only
+## API
 
-def make_forecast(history_rows, market_slug, commodity_slug):
-    return forecast_next_observation(
-        bundle,
-        history_rows,
-        market_slug=market_slug,
-        commodity_slug=commodity_slug,
-    )
-```
+Start from the repository root with `uvicorn kisaanmadad.api:app --host 0.0.0.0 --port 8000`. Routes are under `/api/v1` and documented in `frontend/BACKEND_API.md` §6. In short:
 
-`history_rows` must contain `date`, `market_slug`, `commodity_slug`, `crop`, `fqp_pkr_per_kg`, and optionally `needs_review`. Pass the clean observations for the selected series, not data from a different market or commodity. The app should receive the response from the backend; it should not upload a full series on each request.
+- `GET /prices/history`: sanitized AMIS reports for 1 month, 6 months or 1 year, with a trailing-average trend and a summary. Repaired reports carry the published value and the reason. Excluded reports are returned flagged and never enter statistics.
+- `GET /forecasts`: the next-report forecast, with its 80% interval, movement statement, test-period accuracy and warnings (stale data, unconfirmed jump in the latest report).
+- `GET /outlook`: 1, 3, 6 and 12-month p10/p50/p90 prices, the method each horizon serves, its backtest error, and the crop-belt climate and water-balance state.
+- `GET /insights`: the summary sentence, KPIs and advice cards, built from per-mandi facts with fixed templates.
+- `GET /forecasts/compare`, `GET /prices/latest`, `GET /models/forecast`, `GET /reference/mandis`.
 
-## Forecast API
+Forecasts are offered only when the mandi's last 21 reports span at most 120 days. The model reads 21 reports, and older ones would make it forecast from stale prices. Other mandis are history-only.
 
-This repository exposes the forecast helper through FastAPI. Start it from the repository root with `uvicorn kisaanmadad.api:app --host 0.0.0.0 --port 8000`. The service loads its model and clean AMIS history once at startup. Configure paths with `KISAANMADAD_MODEL_PATH` and `KISAANMADAD_HISTORY_CSV`; the default CSV is git-ignored and must be downloaded or mounted in deployment.
-
-The route is:
-
-```text
-GET /v1/markets/{market_slug}/commodities/{commodity_slug}/forecast
-```
-
-Return the helper result, which includes:
-
-- `horizon`: `next_reported_observation` (AMIS may not publish on every calendar day)
-- `point_estimate_pkr_per_kg` and a method-specific prediction interval
-- `selected_method`, `model_version`, and `trained_through`
-- `last_observation` date, price, age, and a stale flag
-- `source`: `AMIS Punjab`
-
-There is also a `GET /health` readiness route and interactive OpenAPI documentation at `/docs`. The current CSV-backed history provider is a development adapter; when the app backend's database is ready, replace the one-time CSV load and route filter with a database query for the requested series while keeping `forecast_next_observation` as the inference boundary.
-
-Keep the stale flag in the API response and show the last update time in the UI. For stale observations, the backend should avoid describing the result as a current market quote. The app can cache a previously returned result for low-connectivity use; the displayed result should retain its source date.
-
-## Model policy
-
-The validated CNN-LSTM quantile model is selected for wheat and cotton when the series has at least 21 clean observations. Its 2025 holdout p10/p50/p90 predictions achieved 80% interval coverage of 81.0% for wheat and 83.3% for cotton. Rice uses last-observation persistence because CNN-LSTM did not beat it on both MAE and WAPE. Sparse or unseen series also fall back to persistence with a historical 90% absolute-residual interval. These are pooled crop-level results, so log live errors by crop and market before expanding the learned policy.
+The CSV-backed store is a development adapter. When the database is ready, replace the one-time CSV load in `kisaanmadad/prices.py` with queries, and keep `forecast_next_observation` as the inference boundary.
 
 ## Refresh and release
 
-Run AMIS collection and cleaning on a scheduled backend/CI job when the source archive is refreshed. Re-run the CNN-LSTM validation, statistical benchmarks, and policy training before releasing a new artifact set. Keep these files versioned together in each model release:
-
-- `artifacts/price_forecaster.joblib`
-- `artifacts/cnn_lstm_forecaster.pt`
-- `artifacts/evaluation_2025.json`
-- `artifacts/cnn_lstm_evaluation_2025.json`
-- `artifacts/statistical_benchmarks_2025.json`
-
-Raw source exports and full cleaned CSVs are intentionally git-ignored; the backend's production data store must supply the history used for predictions. The model artifacts are small and must be included in the backend release image or artifact store.
+1. `python scripts/fetch_amis_history.py --start-year <year> --end-year <year>` to pull new AMIS exports. Raw exports are kept unchanged under `data/raw/amis/`.
+2. `python scripts/clean_amis_history.py` to sanitize. Review `*_sanitization_report.json` and `*_corrections.csv` for unusual counts.
+3. `python scripts/fetch_nasa_power.py`, `python scripts/train_forecaster.py` and `python scripts/train_outlook.py`, then `python -m pytest tests`.
+4. Before releasing, compare `forecast_evaluation.json` with the previous release: test coverage near 80%, and CNN-LSTM still beating persistence where it is selected. Do the same for `outlook_evaluation.json`: any served model must still pass the bootstrap rule.

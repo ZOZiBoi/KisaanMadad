@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Export AMIS Punjab's public daily historical prices for wheat, cotton, and rice.
+"""Export AMIS Punjab's public daily historical prices for one commodity scope.
 
 AMIS serves this report through an ASP.NET ReportViewer. The script selects one
-year, all months, all Punjab markets, and the relevant crop/commodity variants,
-then downloads the viewer's CSV export. Original annual exports are kept under
-data/raw/amis/ and must not be edited.
+year, all months, all Punjab markets, and the scope's commodities, then downloads
+the viewer's CSV export. Scopes: `grains` (wheat, seed cotton, rice and paddy) and
+`vegetables` (tomato, onion, fresh potato). Each scope has its own file prefix, so a
+new export of one scope never replaces the other. Original annual exports are kept
+under data/raw/amis/ and must not be edited.
 """
 import argparse
 import csv
@@ -24,6 +26,19 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "raw" / "amis"
 BASE = "ReportViewer1$ctl08$"
 OUT_OF_PUNJAB = {"Karachi", "Gwadar", "Hyderabad", "Quetta"}
+SCOPES = {
+    "grains": {
+        "prefix": "amis_punjab_prices",
+        "description": "Wheat, Seed Cotton (Phutti), all rice and paddy variants",
+        "predicate": lambda name: any(token in name.casefold() for token in ("wheat", "cotton", "rice", "paddy"))
+        and "straw" not in name.casefold(),
+    },
+    "vegetables": {
+        "prefix": "amis_punjab_vegetables",
+        "description": "Tomato, Onion, Potato Fresh",
+        "predicate": lambda name: name in {"Tomato", "Onion", "Potato Fresh"},
+    },
+}
 
 
 def page_state(html):
@@ -103,9 +118,11 @@ def main():
     parser.add_argument("--start-year", type=int, default=2018)
     parser.add_argument("--end-year", type=int, default=2023)
     parser.add_argument("--pause", type=float, default=0.5, help="seconds between annual exports")
+    parser.add_argument("--scope", choices=sorted(SCOPES), default="grains")
     args = parser.parse_args()
     if args.start_year > args.end_year:
         parser.error("--start-year must be less than or equal to --end-year")
+    scope = SCOPES[args.scope]
     OUT.mkdir(parents=True, exist_ok=True)
     session = requests.Session()
     session.headers.update({"User-Agent": "KisaanMadad-data-ingest/0.1 (research; source AMIS Punjab)"})
@@ -116,7 +133,8 @@ def main():
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
         "years": [args.start_year, args.end_year],
         "market_scope": "Punjab markets; excluded Karachi, Gwadar, Hyderabad, and Quetta",
-        "commodity_scope": "Wheat, Seed Cotton (Phutti), all rice and paddy variants",
+        "scope": args.scope,
+        "commodity_scope": scope["description"],
         "files": [],
     }
     for year in range(args.start_year, args.end_year + 1):
@@ -132,15 +150,14 @@ def main():
             soup,
             fields,
             BASE + "ctl09",
-            predicate=lambda name: any(token in name.casefold() for token in ("wheat", "cotton", "rice", "paddy"))
-            and "straw" not in name.casefold(),
+            predicate=scope["predicate"],
         )
         report_html = post_view(session, fields)
         csv_bytes = export_csv(session, report_html)
         rows = count_rows(csv_bytes)
         if rows <= 0:
             raise RuntimeError(f"AMIS returned no rows for {year}; refusing to treat an empty export as a dataset")
-        path = OUT / f"amis_punjab_prices_{year}_{stamp}.csv"
+        path = OUT / f"{scope['prefix']}_{year}_{stamp}.csv"
         path.write_bytes(csv_bytes)
         record = {
             "year": year,
@@ -153,7 +170,7 @@ def main():
         manifest["files"].append(record)
         print(f"Saved {year}: {rows:,} rows, {len(markets)} markets, {len(commodities)} commodities -> {path}", flush=True)
         time.sleep(args.pause)
-    manifest_path = OUT / f"manifest_{stamp}.json"
+    manifest_path = OUT / f"manifest_{args.scope}_{stamp}.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Manifest: {manifest_path}", flush=True)
 

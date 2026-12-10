@@ -22,17 +22,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kisaanmadad.app.data.*
+import com.kisaanmadad.app.data.remote.KisaanApi
+import kotlinx.coroutines.launch
 import com.kisaanmadad.app.ui.components.*
 import com.kisaanmadad.app.ui.theme.*
 
-/** Revenue inputs are hoisted here so the Summary tab can compute the gross margin. */
-private object RevenueState {
-    var commodity by mutableStateOf(Commodity.WHEAT)
-    var mandi by mutableStateOf(Mandis[1])
-    var areaAcres by mutableStateOf("5000")
-    var yieldPerAcre by mutableFloatStateOf(1.65f)
-    var priceOverride by mutableStateOf("")
-}
 
 // =============================================================================================
 // Financial planning (SRS 4.2.4, Use case 4.5)
@@ -41,21 +35,28 @@ private object RevenueState {
 @Composable
 fun FinanceScreen() {
     var tab by remember { mutableIntStateOf(0) }
-    KmPage("Financial Planner", "Deterministic, works fully offline", showNavInset = false) {
+    val district = AppState.district
+    // Latest AMIS rate for the chosen mandi, and the saved expense entries.
+    val price = rememberRemote(FinancePlan.commodity, FinancePlan.mandiId, district) {
+        if (FinancePlan.livePrice == null) FinancePlan.loadPrice(district)
+        FinancePlan.livePrice
+    }
+    val expenses = rememberRemote(Unit) { Sync.loadExpenses() }
+    KmPage("Financial Planner", "Revenue, costs and loans at live mandi rates", showNavInset = false) {
+        OfflineBanner()
         SegmentedControl(listOf("Summary", "Revenue", "Expenses", "Loan"), tab, { tab = it }, accent = Violet)
         when (tab) {
-            0 -> SummaryTab(onGoto = { tab = it })
+            0 -> if (FinancePlan.effectivePrice == null) RemotePlaceholder(price, "the mandi rate") else SummaryTab(onGoto = { tab = it })
             1 -> RevenueTab()
-            2 -> ExpensesTab()
+            2 -> ExpensesTab(expenses)
             else -> LoanTab()
         }
     }
 }
 
-private fun livePrice(): Double = ForecastEngine.latestPrice(RevenueState.commodity, RevenueState.mandi)
-private fun effectivePrice(): Double = RevenueState.priceOverride.toDoubleOrNull() ?: livePrice()
-private fun yieldTonnes(): Double = (RevenueState.areaAcres.toDoubleOrNull() ?: 0.0) * RevenueState.yieldPerAcre
-private fun revenueNow(): Double = FinanceEngine.revenue(yieldTonnes(), effectivePrice())
+private fun effectivePrice(): Double = FinancePlan.effectivePrice ?: 0.0
+private fun yieldTonnes(): Double = FinancePlan.yieldTonnes
+private fun revenueNow(): Double = FinancePlan.revenue ?: 0.0
 
 // ---------------------------------------------------------------------------------------------
 // Summary — gross margin (SRS 4.2.4-4) and net profitability Np (Eq. 5.6)
@@ -71,7 +72,7 @@ private fun SummaryTab(onGoto: (Int) -> Unit) {
     GradientCard(KmBrush.finance) {
         Eyebrow("Net profitability · Np", Color.White.copy(alpha = 0.7f))
         Text(np.pkrCompact(), color = Color.White, style = MaterialTheme.typography.headlineLarge)
-        Text("${RevenueState.commodity.label} · ${yieldTonnes().grouped()} t @ Rs ${effectivePrice().grouped()}/40 kg", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
+        Text("${FinancePlan.commodity.label} · ${yieldTonnes().grouped()} t @ Rs ${effectivePrice().grouped()}/40 kg", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Glass("Revenue", revenue.pkrCompact(), Modifier.weight(1f))
@@ -99,14 +100,8 @@ private fun SummaryTab(onGoto: (Int) -> Unit) {
     val breakEvenPrice = if (yieldTonnes() > 0) expenses / (yieldTonnes() * 25) else 0.0
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         StatTile("Break-even price", "Rs ${breakEvenPrice.grouped()}", Modifier.weight(1f), Icons.Rounded.Flag, WheatDeep, "per 40 kg")
-        StatTile("Cost per acre", "Rs ${(expenses / (RevenueState.areaAcres.toDoubleOrNull() ?: 1.0)).grouped()}", Modifier.weight(1f), Icons.Rounded.Landscape, Teal, "${RevenueState.areaAcres} acres")
+        StatTile("Cost per acre", "Rs ${(expenses / (FinancePlan.areaAcres.toDoubleOrNull() ?: 1.0)).grouped()}", Modifier.weight(1f), Icons.Rounded.Landscape, Teal, "${FinancePlan.areaAcres} acres")
     }
-    FormulaCard(
-        "Net profitability (Eq. 5.6)",
-        "Np = (Current Mandi Price × Y) − E_total",
-        "Y is expected yield converted to 40 kg units; E_total sums all tracked expense categories including arthi commission.",
-        accent = Violet,
-    )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SecondaryButton("Edit revenue", { onGoto(1) }, Modifier.weight(1f), Icons.Rounded.Edit, Violet)
         SecondaryButton("Add expense", { onGoto(2) }, Modifier.weight(1f), Icons.Rounded.Add, Violet)
@@ -127,34 +122,42 @@ private fun Glass(label: String, value: String, modifier: Modifier) {
 
 @Composable
 private fun RevenueTab() {
-    val live = livePrice()
+    val district = AppState.district
+    val live = FinancePlan.livePrice
     val price = effectivePrice()
     val y = yieldTonnes()
     val revenue = FinanceEngine.revenue(y, price)
-    val forecast = remember(RevenueState.commodity, RevenueState.mandi) { ForecastEngine.forecast(RevenueState.commodity, RevenueState.mandi, 30) }
+    val mandis = rememberRemote(FinancePlan.commodity, district) { KisaanApi.mandis(FinancePlan.commodity.apiId, district.lat, district.lon) }
+    // Price scenarios from the 3-month outlook for this mandi (expected price and its 80% range).
+    val outlook = rememberRemote(FinancePlan.commodity, FinancePlan.mandiId) {
+        FinancePlan.mandiId?.let { KisaanApi.outlook(FinancePlan.commodity.apiId, it) }
+    }
 
     KmCard {
         Text("Crop & market", style = MaterialTheme.typography.titleMedium, color = Ink)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Commodity.entries.forEach { c ->
-                ChoiceChip(c.label.substringBefore(" ("), c == RevenueState.commodity, {
-                    RevenueState.commodity = c
-                    RevenueState.priceOverride = ""
-                    RevenueState.yieldPerAcre = when (c) { Commodity.WHEAT -> 1.65f; Commodity.COTTON -> 0.85f; Commodity.RICE -> 1.3f }
-                }, accent = Violet)
+            Commodity.entries.filter { it.fieldCrop }.forEach { c ->
+                ChoiceChip(c.label.substringBefore(" ("), c == FinancePlan.commodity, { FinancePlan.selectCommodity(c) }, accent = Violet)
             }
         }
         Spacer(Modifier.height(14.dp))
-        KmDropdown("Reference mandi (PAMRA)", Mandis, RevenueState.mandi, { RevenueState.mandi = it; RevenueState.priceOverride = "" }, { it.name }, leading = Icons.Rounded.Storefront)
+        val list = mandis.data.orEmpty()
+        val selected = list.firstOrNull { it.id == FinancePlan.mandiId } ?: list.firstOrNull()
+        if (selected != null) {
+            KmDropdown("Reference mandi (AMIS)", list, selected, { FinancePlan.selectMandi(it.id, it.name) },
+                { m -> listOfNotNull(m.name, m.distanceKm?.let { "${it.toInt()} km" }).joinToString(" · ") }, leading = Icons.Rounded.Storefront)
+        } else {
+            RemotePlaceholder(mandis, "mandis", height = 56.dp)
+        }
         Spacer(Modifier.height(14.dp))
-        KmTextField(RevenueState.areaAcres, { v -> if (v.all(Char::isDigit) && v.length <= 7) RevenueState.areaAcres = v }, "Cultivated area", leading = Icons.Rounded.Landscape, suffix = "acres", keyboardType = KeyboardType.Number)
+        KmTextField(FinancePlan.areaAcres, { v -> if (v.all(Char::isDigit) && v.length <= 7) FinancePlan.areaAcres = v }, "Cultivated area", leading = Icons.Rounded.Landscape, suffix = "acres", keyboardType = KeyboardType.Number)
         Spacer(Modifier.height(12.dp))
-        LabeledSlider("Expected yield", "${"%.2f".format(RevenueState.yieldPerAcre)} t/acre", RevenueState.yieldPerAcre, { RevenueState.yieldPerAcre = it }, 0.3f..3f, accent = Violet, minLabel = "0.3", maxLabel = "3.0 t/acre")
+        LabeledSlider("Expected yield", "${"%.2f".format(FinancePlan.yieldPerAcre)} t/acre", FinancePlan.yieldPerAcre, { FinancePlan.yieldPerAcre = it }, 0.3f..3f, accent = Violet, minLabel = "0.3", maxLabel = "3.0 t/acre")
         Spacer(Modifier.height(6.dp))
         KmTextField(
-            RevenueState.priceOverride, { v -> if (v.all { it.isDigit() || it == '.' } && v.length <= 7) RevenueState.priceOverride = v },
-            "Mandi rate (leave blank for live)", placeholder = "Live: ${live.grouped()}", leading = Icons.Rounded.Sell, suffix = "Rs / 40 kg",
+            FinancePlan.priceOverride, { v -> if (v.all { it.isDigit() || it == '.' } && v.length <= 7) FinancePlan.priceOverride = v },
+            "Mandi rate (leave blank for latest AMIS)", placeholder = live?.let { "AMIS ${FinancePlan.priceDate}: ${it.grouped()}" } ?: "Loading…", leading = Icons.Rounded.Sell, suffix = "Rs / 40 kg",
             keyboardType = KeyboardType.Decimal,
         )
     }
@@ -165,16 +168,22 @@ private fun RevenueTab() {
         Text("${y.grouped()} t × 25 maund/t × Rs ${price.grouped()}", style = MaterialTheme.typography.bodySmall, color = InkSoft)
     }
 
-    SectionHeader("Price scenarios (from 30-day forecast)")
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Scenario("Pessimistic", forecast.lower.last().toDouble(), y, Clay, Modifier.weight(1f))
-        Scenario("Median", forecast.end.toDouble(), y, Violet, Modifier.weight(1f))
-        Scenario("Optimistic", forecast.upper.last().toDouble(), y, Leaf, Modifier.weight(1f))
+    SectionHeader("Price scenarios in 3 months")
+    val threeMonths = outlook.data?.horizons?.firstOrNull { it.horizon == "3m" }
+    if (threeMonths == null) {
+        RemotePlaceholder(outlook, "the price outlook", height = 90.dp)
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Scenario("Low", threeMonths.lower.toDouble(), y, Clay, Modifier.weight(1f))
+            Scenario("Expected", threeMonths.median.toDouble(), y, Violet, Modifier.weight(1f))
+            Scenario("High", threeMonths.upper.toDouble(), y, Leaf, Modifier.weight(1f))
+        }
+        InfoBanner(
+            text = "Expected price at ${FinancePlan.mandiName} around ${threeMonths.targetDate}, with the range 8 in 10 outcomes fall inside" +
+                (threeMonths.confidence?.let { " (${it.label.lowercase()})" } ?: "") + ". Use it to stress-test procurement and credit decisions.",
+            icon = Icons.Rounded.Insights, color = Violet,
+        )
     }
-    InfoBanner(
-        text = "Scenario revenues use the CNN-LSTM 95% interval at day +30, helping planners stress-test procurement and credit decisions.",
-        icon = Icons.Rounded.Insights, color = Violet,
-    )
 }
 
 @Composable
@@ -193,8 +202,10 @@ private fun Scenario(label: String, price: Double, y: Double, color: Color, modi
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun ExpensesTab() {
+private fun ExpensesTab(load: RemoteState<Unit>) {
     var showSheet by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val total = AppState.expenses.sumOf { it.amount }
     val byCat = AppState.expenses.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
 
@@ -226,7 +237,12 @@ private fun ExpensesTab() {
 
     PrimaryButton("Add expense", onClick = { showSheet = true }, icon = Icons.Rounded.Add, container = Violet)
 
+    error?.let { InfoBanner(text = it, icon = Icons.Rounded.CloudOff, color = Danger) }
     SectionHeader("Entries (${AppState.expenses.size})")
+    if (AppState.expenses.isEmpty()) {
+        if (load.error != null) RemotePlaceholder(load, "expenses", height = 80.dp)
+        else KmCard { Text("No expenses yet. Add seed, fertilizer, labour and other costs to track the gross margin.", color = InkMuted) }
+    }
     AppState.expenses.forEach { e ->
         KmCard(padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +256,9 @@ private fun ExpensesTab() {
                     Text(e.amount.pkrCompact(), style = MaterialTheme.typography.titleSmall, color = Ink)
                     Icon(
                         Icons.Rounded.DeleteOutline, "Delete", tint = InkMuted,
-                        modifier = Modifier.size(20.dp).clip(CircleShape).clickable { AppState.expenses.remove(e) }
+                        modifier = Modifier.size(20.dp).clip(CircleShape).clickable {
+                            scope.launch { error = runCatching { Sync.deleteExpense(e) }.exceptionOrNull()?.message }
+                        }
                     )
                 }
             }
@@ -248,8 +266,9 @@ private fun ExpensesTab() {
     }
 
     if (showSheet) {
-        AddExpenseSheet(onDismiss = { showSheet = false }) {
-            AppState.expenses.add(0, it); showSheet = false
+        AddExpenseSheet(onDismiss = { showSheet = false }) { e ->
+            showSheet = false
+            scope.launch { error = runCatching { Sync.addExpense(e.category, e.amount, e.note) }.exceptionOrNull()?.message }
         }
     }
 }
@@ -367,12 +386,6 @@ private fun LoanTab() {
             }
         }
     }
-    FormulaCard(
-        "Equated monthly instalment (Eq. 5.5)",
-        "EMI = P × r(1 + r)ⁿ / ((1 + r)ⁿ − 1)",
-        "P principal · r monthly fractional rate (annual ÷ 12 ÷ 100) · n tenure in months.",
-        accent = Violet,
-    )
 }
 
 @Preview(showBackground = true, heightDp = 1600)

@@ -23,13 +23,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kisaanmadad.app.BuildConfig
+import com.kisaanmadad.app.data.AlertWorker
 import com.kisaanmadad.app.data.AppLanguage
 import com.kisaanmadad.app.data.AppState
+import com.kisaanmadad.app.data.Commodity
+import com.kisaanmadad.app.data.Sync
+import com.kisaanmadad.app.data.loadCropContext
+import com.kisaanmadad.app.data.remote.KisaanApi
+import com.kisaanmadad.app.data.remote.Session
 import com.kisaanmadad.app.data.grouped
 import com.kisaanmadad.app.navigation.Routes
 import com.kisaanmadad.app.ui.components.*
 import com.kisaanmadad.app.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // =============================================================================================
 // Settings & profile
@@ -38,7 +46,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, onSignOut: () -> Unit) {
     var confirmSignOut by remember { mutableStateOf(false) }
-    val intervals = listOf("Every hour", "Every 6 hours", "Daily", "Manual only")
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     KmPage("Settings", "Profile, preferences & data", onBack = onBack) {
         // Profile
@@ -62,32 +70,34 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, onSignOut: 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProfileChip(Icons.Rounded.LocationOn, AppState.district.name, Modifier.weight(1f))
                 ProfileChip(Icons.Rounded.Landscape, "${AppState.jurisdictionHa.grouped()} ha", Modifier.weight(1f))
-                ProfileChip(Icons.Rounded.Phone, AppState.phone.takeLast(7), Modifier.weight(1f))
+                ProfileChip(Icons.Rounded.AlternateEmail, AppState.email.substringBefore("@").ifEmpty { "—" }, Modifier.weight(1f))
             }
         }
 
         SettingsGroup("Preferences") {
             SettingRow(Icons.Rounded.Translate, "Language", "${AppState.language.label} · ${AppState.language.native}", onClick = { onNavigate(Routes.LANGUAGE) })
-            SettingRow(Icons.Rounded.NotificationsActive, "Price alert notifications", "Anomalies & ≥10% short-term moves", Wheat, trailing = { KmSwitch(AppState.pushEnabled) { AppState.pushEnabled = it } })
-            SettingRow(Icons.Rounded.WaterDrop, "Irrigation reminders", "Day-before alerts for scheduled events", Water, trailing = { KmSwitch(AppState.irrigationReminders) { AppState.irrigationReminders = it } })
-            SettingRow(Icons.Rounded.Summarize, "Weekly policy digest", "Monday summary across all modules", Violet, trailing = { KmSwitch(AppState.weeklyDigest) { AppState.weeklyDigest = it } })
-            SettingRow(Icons.Rounded.Sync, "Data refresh rate", AppState.refreshInterval, Teal, onClick = {
-                AppState.refreshInterval = intervals[(intervals.indexOf(AppState.refreshInterval) + 1) % intervals.size]
+            SettingRow(Icons.Rounded.NotificationsActive, "Price alert notifications", "From your alert rules", Wheat, trailing = {
+                KmSwitch(AppState.pushEnabled) { AppState.pushEnabled = it; Session.notificationsEnabled = it }
+            })
+            SettingRow(Icons.Rounded.Sync, "Alert check interval", AppState.refreshInterval, Teal, onClick = {
+                val next = AlertWorker.Intervals[(AlertWorker.Intervals.indexOf(Session.alertIntervalHours) + 1) % AlertWorker.Intervals.size]
+                Session.alertIntervalHours = next
+                AppState.refreshInterval = AlertWorker.label(next)
+                AlertWorker.schedule(context)
             })
         }
 
         SettingsGroup("Data & connectivity") {
-            SettingRow(Icons.Rounded.CloudOff, "Offline mode", "Simulate no connectivity — serves cached data", Warning, trailing = { KmSwitch(AppState.offlineMode) { AppState.offlineMode = it } })
-            SettingRow(Icons.Rounded.Storage, "Data sources & cache", "PAMRA · AMIS · NASA POWER · last sync ${AppState.lastSync}", onClick = { onNavigate(Routes.DATA_SYNC) })
-            SettingRow(Icons.Rounded.Satellite, "NASA POWER feed", if (AppState.nasaPowerAvailable) "Healthy · Penman-Monteith active" else "Degraded · Hargreaves fallback", if (AppState.nasaPowerAvailable) Leaf else Warning, trailing = {
-                StatusPill(if (AppState.nasaPowerAvailable) "OK" else "Fallback", if (AppState.nasaPowerAvailable) Success else Warning)
-            })
+            SettingRow(Icons.Rounded.CloudOff, "Offline mode", "Use saved data only", Warning, trailing = { KmSwitch(AppState.offlineMode) { AppState.offlineMode = it } })
+            SettingRow(Icons.Rounded.Storage, "Data sources & cache", "Last updated ${AppState.lastSync}", onClick = { onNavigate(Routes.DATA_SYNC) })
         }
 
         SettingsGroup("Privacy & security") {
-            SettingRow(Icons.Rounded.MyLocation, "Share device location", "Refines NASA POWER coordinates", trailing = { KmSwitch(AppState.shareLocation) { AppState.shareLocation = it } })
-            SettingRow(Icons.Rounded.Lock, "Transport security", "All traffic over TLS 1.3", Success, trailing = { Icon(Icons.Rounded.VerifiedUser, null, tint = Success) })
-            SettingRow(Icons.Rounded.PrivacyTip, "Personal data", "Only name, phone & jurisdiction stored with consent", InkSoft, onClick = {})
+            SettingRow(Icons.Rounded.MyLocation, "Share device location", "Weather for your exact location", trailing = { KmSwitch(AppState.shareLocation) { AppState.shareLocation = it } })
+            val https = BuildConfig.API_BASE_URL.startsWith("https")
+            SettingRow(Icons.Rounded.Lock, "Transport security", if (https) "Encrypted connection (HTTPS)" else "Development server (HTTP)",
+                if (https) Success else Warning, trailing = { Icon(if (https) Icons.Rounded.VerifiedUser else Icons.Rounded.Info, null, tint = if (https) Success else Warning) })
+            SettingRow(Icons.Rounded.PrivacyTip, "Personal data", "Only name, email & jurisdiction stored with consent", InkSoft, onClick = {})
         }
 
         SettingsGroup("About") {
@@ -115,7 +125,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, onSignOut: 
             containerColor = Paper,
             icon = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = Danger) },
             title = { Text("Sign out?") },
-            text = { Text("Cached forecasts and schedules remain on this device. You'll need an OTP to sign in again.") },
+            text = { Text("Cached forecasts and schedules remain on this device. You'll need an emailed OTP to sign in again.") },
             confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sign out", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel", color = InkSoft) } },
         )
@@ -149,6 +159,12 @@ private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> 
 
 @Composable
 fun LanguageScreen(onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    // The choice is kept on the device at once and saved to the profile when the server is reachable.
+    fun choose(l: AppLanguage) {
+        AppState.language = l
+        scope.launch { runCatching { Sync.saveProfile() } }
+    }
     KmPage("Language", "Interface language preference", onBack = onBack) {
         AppLanguage.entries.forEach { l ->
             val sel = AppState.language == l
@@ -158,7 +174,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (sel) Forest50 else Paper)
                     .border(if (sel) 2.dp else 1.dp, if (sel) Forest600 else Line, RoundedCornerShape(20.dp))
-                    .clickable { AppState.language = l }
+                    .clickable { choose(l) }
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -173,7 +189,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = InkMuted
                     )
                 }
-                RadioButton(selected = sel, onClick = { AppState.language = l }, colors = RadioButtonDefaults.colors(selectedColor = Forest600))
+                RadioButton(selected = sel, onClick = { choose(l) }, colors = RadioButtonDefaults.colors(selectedColor = Forest600))
             }
         }
 
@@ -186,7 +202,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (urdu) "گندم · قیمت کی پیش گوئی" else "Wheat · Price forecast", style = MaterialTheme.typography.titleMedium, color = Ink)
-                        Text(if (urdu) "فیصل آباد غلہ منڈی · ۳۰ دن" else "Faisalabad Grain Market · 30 days", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        Text(if (urdu) "فیصل آباد · اگلا منڈی دن" else "Faisalabad · next market day", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -213,48 +229,63 @@ private data class Source(val name: String, val desc: String, val records: Strin
 @Composable
 fun DataSyncScreen(onBack: () -> Unit) {
     var syncing by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
+    var step by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var cacheBytes by remember { mutableLongStateOf(KisaanApi.cacheSizeBytes()) }
+    val health = rememberRemote(syncing) { KisaanApi.health() }
+    val district = AppState.district
+    // "Sync now" re-downloads what the app shows offline and refreshes alerts and expenses.
+    val steps: List<Pair<String, suspend () -> Unit>> = listOf(
+        "Alerts" to { Sync.loadAlertRules(); Sync.loadNotifications() },
+        "Expenses" to { Sync.loadExpenses() },
+        "Weather" to { KisaanApi.weather(district.id) },
+        "Mandi prices" to { Commodity.entries.forEach { KisaanApi.compare(it.apiId, "6m", district.lat, district.lon) } },
+        "Crop inputs" to { loadCropContext(district) },
+    )
     LaunchedEffect(syncing) {
         if (syncing) {
-            progress = 0f
-            while (progress < 1f) { delay(60); progress = (progress + 0.04f).coerceAtMost(1f) }
-            AppState.lastSync = "Just now"
-            AppState.offlineMode = false
+            error = null
+            for ((i, s) in steps.withIndex()) {
+                step = i
+                runCatching { s.second() }.exceptionOrNull()?.let { error = it.message }
+            }
+            cacheBytes = KisaanApi.cacheSizeBytes()
             syncing = false
         }
     }
+    val offline = AppState.offlineMode || AppState.servedFromCache
+    val dataAsOf = health.data?.dataAsOf
     val sources = listOf(
-        Source("PAMRA", "Punjab mandi daily prices", "1,248 new · 186K total", AppState.lastSync, Icons.Rounded.Storefront, Wheat),
-        Source("AMIS", "Agriculture Marketing Information Service", "642 new · 94K total", AppState.lastSync, Icons.Rounded.BarChart, Clay),
-        Source("NASA POWER", "Daily meteorology at district centroids", "70 grid-days", AppState.lastSync, Icons.Rounded.Satellite, Water),
-        Source("FAO crop calendars", "Sowing windows & Kc coefficients", "8 crops · static", "Bundled", Icons.Rounded.CalendarMonth, Leaf),
-        Source("CNN-LSTM weights", "TensorFlow Lite model for on-device inference", "4.8 MB · v1.3", "12 Oct 2026", Icons.Rounded.Memory, Violet),
+        Source("Mandi prices", "AMIS Punjab · wheat, cotton, rice, tomato, onion", "Daily since 2010", dataAsOf?.let { "latest report $it" } ?: AppState.lastSync, Icons.Rounded.Storefront, Wheat),
+        Source("Weather", "Open-Meteo forecast · NASA POWER history", "7-day forecast, 30-day record", AppState.lastSync, Icons.Rounded.Cloud, Water),
+        Source("Crop calendars", "Sowing windows and crop water needs", "8 crops", "Built in", Icons.Rounded.CalendarMonth, Leaf),
     )
 
-    KmPage("Data & sync", "Offline-first cache", onBack = onBack) {
+    KmPage("Data & sync", "Saved for offline use", onBack = onBack) {
         KmCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(if (AppState.offlineMode) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone, if (AppState.offlineMode) Warning else Success, size = 46.dp, iconSize = 24.dp)
+                IconBadge(if (offline) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone, if (offline) Warning else Success, size = 46.dp, iconSize = 24.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (AppState.offlineMode) "Offline" else "Connected", style = MaterialTheme.typography.titleMedium, color = Ink)
+                    Text(if (AppState.offlineMode) "Offline mode" else if (AppState.servedFromCache) "Server unreachable" else "Connected", style = MaterialTheme.typography.titleMedium, color = Ink)
                     Text("Last synchronised ${AppState.lastSync}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 }
                 KmSwitch(!AppState.offlineMode) { AppState.offlineMode = !it }
             }
             Spacer(Modifier.height(14.dp))
-            ProgressRow("Local cache (SQLite)", 0.284f, Forest600, "142 MB / 500 MB")
+            KeyValueRow("Saved data", "%.1f MB".format(cacheBytes / 1_048_576.0))
             if (syncing) {
                 Spacer(Modifier.height(14.dp))
                 LinearProgressIndicator(
-                    progress = { progress },
+                    progress = { (step + 1f) / steps.size },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
                     color = Water, trackColor = WaterSoft, drawStopIndicator = {},
                 )
-                Text("Downloading compressed JSON deltas… ${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 6.dp))
+                Text("Updating ${steps[step].first.lowercase()}…", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        PrimaryButton("Sync now", onClick = { syncing = true }, loading = syncing, icon = Icons.Rounded.Sync)
+        error?.let { InfoBanner(text = it, icon = Icons.Rounded.CloudOff, color = Danger) }
+        PrimaryButton("Sync now", onClick = { syncing = true }, loading = syncing, enabled = !AppState.offlineMode, icon = Icons.Rounded.Sync)
 
         SectionHeader("Sources")
         sources.forEach { s ->
@@ -267,16 +298,15 @@ fun DataSyncScreen(onBack: () -> Unit) {
                         Text(s.desc, style = MaterialTheme.typography.bodySmall, color = InkMuted)
                         Text("${s.records} · ${s.updated}", style = MaterialTheme.typography.labelSmall, color = InkSoft, modifier = Modifier.padding(top = 4.dp))
                     }
-                    val ok = !(s.name == "NASA POWER" && (!AppState.nasaPowerAvailable || AppState.offlineMode))
-                    Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, null, tint = if (ok) Success else Warning)
+                    Icon(if (offline) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle, null, tint = if (offline) Warning else Success)
                 }
             }
         }
         InfoBanner(
-            text = "When offline, forecasts, financial calculators and the Hargreaves irrigation fallback continue to run on cached data; stale results are flagged on each screen.",
+            text = "Every screen you open is saved on this device. When the server can't be reached, the app shows the saved copy and says so.",
             icon = Icons.Rounded.OfflineBolt, color = Forest600,
         )
-        SecondaryButton("Clear cached data", {}, Modifier.fillMaxWidth(), Icons.Rounded.DeleteSweep, Danger)
+        SecondaryButton("Clear saved data", { KisaanApi.clearCache(); cacheBytes = 0L }, Modifier.fillMaxWidth(), Icons.Rounded.DeleteSweep, Danger)
     }
 }
 

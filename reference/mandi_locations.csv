@@ -1,0 +1,137 @@
+mandi_id,amis_name,query,lat,lon,osm_name,osm_type,source
+abdulhakim,Abdulhakim,Abdulhakim,30.5508,72.1275,"عبدُالحکِیم‎, ضلع خانیوال, ملتان ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+ahmadpureast,AhmadPurEast,Ahmedpur East,29.1437,71.2625,"احمد پور شرقیہ, تحصیل احمد پور شرقیہ, ضلع بہاولپور, بہاولپور ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+alipur,Alipur,Alipur,29.3818,70.9098,"علی پور, تحصیل علی پور, ضلع مظفر گڑھ, ڈیرہ غازی خان ڈویژن, پنجاب, 34450, پاکستان",town,OpenStreetMap Nominatim
+alipurchatta,AliPurChatta,Ali Pur Chattha,,,,,OpenStreetMap Nominatim
+arifwala,ArifWala,ArifWala,30.2945,73.0589,"عارف والہ, تحصیل عارف والہ, ضلع پاکپتن, ساہیوال ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+badomalhi,Badomalhi,Baddomalhi,31.9915,74.6645,"بدو ملہی, تحصیل نارووال, ضلع نارووال, گوجرانوالہ ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+bahawalnagar,BahawalNagar,Bahawalnagar,29.9936,73.2528,"بہاولنگر, تحصیل بہاولنگر, ضلع بہاولنگر, بہاولپور ڈویژن, پنجاب, 62300, پاکستان",city,OpenStreetMap Nominatim
+bahawalpur,BahawalPur,BahawalPur,29.3946,71.6639,"تحصیل بہاولپور شہر, ضلع بہاولپور, بہاولپور ڈویژن, پنجاب, پاکستان",subdistrict,OpenStreetMap Nominatim
+basirpur,Basirpur,Basirpur,30.5795,73.8382,"بصیر پور, تحصیل دیپالپور, ضلع اوکاڑہ, ساہیوال ڈویژن, پنجاب, 56010, پاکستان",town,OpenStreetMap Nominatim
+bhakhar,Bhakhar,Bhakkar,31.6303,71.0677,"بهكّر, تحصیل بھکر, ضلع بھکر, میانوالی ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+bhalwal,Bhalwal,Bhalwal,32.2711,72.8966,"بھلوال, تحصیل بھلوال, ضلع سرگودھا, سرگودھا ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+burewala,Burewala,Burewala,30.1588,72.6797,"بورے والا, تحصیل بورے والا, ضلع وہاڑی, ملتان ڈویژن, پنجاب, 78646, پاکستان",city,OpenStreetMap Nominatim
+chackjhumra,ChackJhumra,Chak Jhumra,31.5707,73.1838,"چک جُھمرہ, تحصیل چک جھمرہ, ضلع فیصل آباد, فیصل آباد ڈویژن, پنجاب, 37700, پاکستان",town,OpenStreetMap Nominatim
+chakwal,Chakwal,Chakwal,32.9328,72.863,"چکوال, تحصیل چکوال, ضلع چکوال, راولپنڈی ڈویژن, پنجاب, 48300, پاکستان",city,OpenStreetMap Nominatim
+chichawatni,Chichawatni,Chichawatni,30.5317,72.6914,"چِچہ وطنى‎, تحصیل چیچہ وطنی, ضلع ساہیوال, ساہیوال ڈویژن, پنجاب, 57201, پاکستان",city,OpenStreetMap Nominatim
+chiniot,Chiniot,Chiniot,31.7223,72.9803,"چنیوٹ, تحصیل چنیوٹ, ضلع چنيوٹ, فیصل آباد ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+chistian,Chistian,Chishtian,29.7946,72.8578,"چشتیاں شریف, تحصیل چشتیاں, ضلع بہاولنگر, بہاولپور ڈویژن, پنجاب, 62350, پاکستان",city,OpenStreetMap Nominatim
+chuasaidanshah,ChuaSaidanShah,Choa Saidan Shah,32.7207,72.9856,"چوآ سیدن شاہ, تحصیل چوآسیدن شاہ, ضلع چکوال, راولپنڈی ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+chunian,Chunian,Chunian,30.9632,73.9807,"چونیاں, تحصیل چونیاں, ضلع قصور, لاہور ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+daska,Daska,Daska,32.3322,74.3512,"ڈسکہ, تحصیل ڈسکہ, ضلع سیالکوٹ, گوجرانوالہ ڈویژن, پنجاب, 51010, پاکستان",city,OpenStreetMap Nominatim
+depalpur,Depalpur,Dipalpur,30.6692,73.6514,"دیپالپور, تحصیل دیپالپور, ضلع اوکاڑہ, ساہیوال ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+dgkhan,DGKHAN,Dera Ghazi Khan,30.0321,70.6401,"ڈیرہ غازی خان, تحصِيل ڈيره غازى خان, ضلع ڈيره غازى خان, ڈیرہ غازی خان ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+dinga,Dinga,Dinga,32.64,73.7236,"ڈنگہ, تحصیل کھاریاں, ضلع گجرات, گجرات ڈویژن, پنجاب, 50280, پاکستان",town,OpenStreetMap Nominatim
+dunyapur,DunyaPur,DunyaPur,29.8025,71.742,"دنیا پور, تحصیل دنیا پور, ضلع لودھراں, ملتان ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+eminabad,Eminabad,Eminabad,32.042,74.2601,"ایمن آباد, تحصیل گوجرانوالہ صدر, ضلع گوجرانوالہ, گوجرانوالہ ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+faisalabad,Faisalabad,Faisalabad,31.4221,73.0923,"تحصیل فیصل آباد شہر, ضلع فیصل آباد, فیصل آباد ڈویژن, پنجاب, پاکستان",subdistrict,OpenStreetMap Nominatim
+farooqabad,Farooqabad,Farooqabad,31.7421,73.8318,"فاروق آباد‎, تحصیل شیخوپورہ, ضلع شیخوپورہ, لاہور ڈویژن, پنجاب, 39500, پاکستان",city,OpenStreetMap Nominatim
+fatehpur,Fatehpur,"Fatehpur, Layyah District",,,,,OpenStreetMap Nominatim
+fortabas,Fortabas,Fort Abbas,29.1935,72.8549,"فورٹ عباس, تحصیل فورٹ عباس, ضلع بہاولنگر, بہاولپور ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+ghakhar,Ghakhar,Ghakhar,32.3042,74.1465,"گکھڑ منڈی, تحصيل وزير آباد, ضلع وزیر آباد, گجرات ڈویژن, پنجاب, 52200, پاکستان",town,OpenStreetMap Nominatim
+gojra,Gojra,Gojra,31.1482,72.6859,"گوجرہ, تحصیل گوجرہ, ضلع ٹوبہ ٹیک سنگھ, فیصل آباد ڈویژن, پنجاب, 38100, پاکستان",city,OpenStreetMap Nominatim
+gujarkhan,GujarKhan,Gujar Khan,33.2543,73.3066,"گوجر خان, تحصیل گوجر خان, ضلع راولپنڈی, راولپنڈی ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+gujranwala,Gujranwala,Gujranwala,32.1525,74.1934,"تحصیل گوجرانوالہ شہر, ضلع گوجرانوالہ, گوجرانوالہ ڈویژن, پنجاب, پاکستان",subdistrict,OpenStreetMap Nominatim
+gujrat,Gujrat,Gujrat,32.5687,74.0715,"گجرات, تحصیل گجرات, ضلع گجرات, گجرات ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+hafizabad,Hafizabad,Hafizabad,32.0719,73.6885,"حافظ آباد, تحصیل حافظ آباد, ضلع حافظ آباد, گجرات ڈویژن, پنجاب, 52110, پاکستان",city,OpenStreetMap Nominatim
+haroonabad,HaroonAbad,Haroonabad,29.6105,73.1389,"ہارون آباد, تحصیل ہارون آباد, ضلع بہاولنگر, بہاولپور ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+hasalpur,HasalPur,Hasilpur,29.689,72.5525,"حاصل پور, تحصیل حاصل پور, ضلع بہاولپور, بہاولپور ڈویژن, پنجاب, 63000, پاکستان",city,OpenStreetMap Nominatim
+hasanabdal,Hasanabdal,Hasan Abdal,33.8218,72.6874,"حسن ابدال, تحصیل حسن ابدال, ضلع اٹک, راولپنڈی ڈویژن, پنجاب, 43730, پاکستان",town,OpenStreetMap Nominatim
+havelilakha,Havelilakha,Haveli Lakha,30.4504,73.6974,"حویلی لكهّا‎, تحصیل دیپالپور, ضلع اوکاڑہ, ساہیوال ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+hazro,Hazro,Hazro,33.9098,72.4887,"حضرو, تحصیل حضرو, ضلع اٹک, راولپنڈی ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+hujrashahmuqeem,HujraShahmuqeem,Hujra Shah Muqeem,30.7394,73.8246,"حجرہ شاہ مقیم, تحصیل دیپالپور, ضلع اوکاڑہ, ساہیوال ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+jahanian,Jahanian,Jahanian,30.038,71.8185,"جہانیاں, ملتان ڈویژن, پنجاب, 58200, پاکستان",town,OpenStreetMap Nominatim
+jalalpurjattan,JalalPurJattan,Jalalpur Jattan,32.6406,74.2039,"جلال پور جٹاں, تحصیل جلال پور جٹاں, ضلع گجرات, گجرات ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+jalalpurpirwala,jalalpurpirwala,Jalalpur Pirwala,29.5036,71.2237,"جلال پور پیروالہ, تحصیل جلال پور پیروالہ, ضلع ملتان, ملتان ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+jampur,JamPur,"Jampur, Rajanpur District",29.6403,70.5951,"جام پور, تحصیل جام پور, ضلع راجن پور, ڈیرہ غازی خان ڈویژن, پنجاب, 33000, پاکستان",town,OpenStreetMap Nominatim
+jaranwala,Jaranwala,Jaranwala,31.333,73.4183,"جڑانوالہ, تحصیل جڑانوالہ, ضلع فیصل آباد, فیصل آباد ڈویژن, پنجاب, 37250, پاکستان",city,OpenStreetMap Nominatim
+jauharabad,Jauharabad,Jauharabad,32.2864,72.2879,"جوہرآباد, تحصیل خوشاب, ضلع خوشاب, سرگودھا ڈویژن, پنجاب, 41200, پاکستان",city,OpenStreetMap Nominatim
+jhang,Jhang,Jhang,31.2729,72.3103,"جھنگ, تحصيل جھنگ, ضلع جھنگ, فیصل آباد ڈویژن, پنجاب, 08871, پاکستان",city,OpenStreetMap Nominatim
+jhelum,Jhelum,Jhelum,32.9247,73.7194,"جہلم, تحصیل جہلم, ضلع جہلم, راولپنڈی ڈویژن, پنجاب, 49600, پاکستان",city,OpenStreetMap Nominatim
+kabirwala,KabirWala,KabirWala,30.4034,71.8693,"کبیروالہ, ضلع خانیوال, ملتان ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+kachakhu,KachaKhu,Kacha Khuh,30.3753,72.1421,"کچہ کھوہ, ضلع خانیوال, ملتان ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+kahrorpacca,Kahrorpacca,Kahror Pakka,29.6242,71.9168,"کہروڑپکا, تحصیل کہروڑپکا, ضلع لودھراں, ملتان ڈویژن, پنجاب, 59340, پاکستان",town,OpenStreetMap Nominatim
+kalurkot,Kalurkot,Kalur Kot,32.1573,71.2643,"کلورکوٹ‎, تحصیل کلورکوٹ, ضلع بھکر, میانوالی ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+kamalia,Kamalia,Kamalia,30.727,72.645,"کمالیہ, تحصیل کمالیہ, ضلع ٹوبہ ٹیک سنگھ, فیصل آباد ڈویژن, پنجاب, 36350, پاکستان",city,OpenStreetMap Nominatim
+kamoke,Kamoke,Kamoke,31.9749,74.2219,"کامونکے, تحصیل کامونکے, ضلع گوجرانوالہ, گوجرانوالہ ڈویژن, پنجاب, 55000, پاکستان",city,OpenStreetMap Nominatim
+kanganpur,Kanganpur,Kanganpur,30.7692,74.1249,"کنگن پور, تحصیل چونیاں, ضلع قصور, لاہور ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+kassowal,Kassowal,Kassowal,,,,,OpenStreetMap Nominatim
+kasur,Kasur,Kasur,31.1175,74.4478,"قصور, تحصیل قصور, ضلع قصور, لاہور ڈویژن, پنجاب, 55050, پاکستان",city,OpenStreetMap Nominatim
+katchalahore,KatchaLahore,Lahore,31.5657,74.3142,"لاہور, تحصیل لاہور شہر, ضلع لاہور, لاہور ڈویژن, پنجاب, 54100, پاکستان",city,OpenStreetMap Nominatim
+khairpurtamewali,Khairpurtamewali,Khairpur Tamewali,29.5793,72.2453,"خیر پور ٹامیوالی, تحصیل خیر پور ٹامیوالی, ضلع بہاولپور, بہاولپور ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+khanewal,Khanewal,Khanewal,30.3023,71.9279,"خانیوال, ضلع خانیوال, ملتان ڈویژن, پنجاب, 58150, پاکستان",city,OpenStreetMap Nominatim
+khanpur,Khanpur,"Khanpur, Rahim Yar Khan District",28.6477,70.656,"خانپور, تحصیل خان پور, ضلع رحیم یار خان, بہاولپور ڈویژن, پنجاب, 64100, پاکستان",city,OpenStreetMap Nominatim
+khudian,Khudian,Khudian,31.0883,73.8138,"کھدیان, تحصيل پتّوكى, ضلع قصور, لاہور ڈویژن, پنجاب, پاکستان",village,OpenStreetMap Nominatim
+khushab,Khushab,Khushab,32.2904,72.3516,"خوشاب, تحصیل خوشاب, ضلع خوشاب, سرگودھا ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+kotadu,KotAdu,Kot Addu,30.4693,70.9679,"کوٹ ادو, تحصیل کوٹ ادو, ضلع کوٹ ادو, ڈیرہ غازی خان ڈویژن, پنجاب, 34050, پاکستان",city,OpenStreetMap Nominatim
+kotchutta,KotChutta,Kot Chutta,29.8871,70.648,"كوٹ چهُٹّہ‎, تحصِيل ڈيره غازى خان, ضلع ڈيره غازى خان, ڈیرہ غازی خان ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+kotmoman,kotmoman,Kot Momin,32.189,73.028,"کوٹ مومن, تحصیل کوٹ مومن, ضلع سرگودھا, سرگودھا ڈویژن, پنجاب, 40450, پاکستان",town,OpenStreetMap Nominatim
+kotradhakishan,Kotradhakishan,Kot Radha Kishan,31.1705,74.1012,"کوٹ رادھا کشن, تحصیل کوٹ رادھا کشن, ضلع قصور, لاہور ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+lahore,Lahore,Lahore,31.5657,74.3142,"لاہور, تحصیل لاہور شہر, ضلع لاہور, لاہور ڈویژن, پنجاب, 54100, پاکستان",city,OpenStreetMap Nominatim
+lahore_singhpura,Lahore(Singhpura),Lahore,31.5657,74.3142,"لاہور, تحصیل لاہور شہر, ضلع لاہور, لاہور ڈویژن, پنجاب, 54100, پاکستان",city,OpenStreetMap Nominatim
+lalamusa,LalaMusa,Lala Musa,32.6995,73.9577,"لالہ موسیٰ, تحصیل کھاریاں, ضلع گجرات, گجرات ڈویژن, پنجاب, 50200, پاکستان",city,OpenStreetMap Nominatim
+lalian,Lalian,Lalian,31.8236,72.7989,"ﻻلیاں, لالیاں, تحصيل لالیاں, ضلع چنيوٹ, فیصل آباد ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+layyah,Layyah,Layyah,30.9649,70.9456,"لیہ, تحصیل لیہ, ضلع لیہ, ڈیرہ غازی خان ڈویژن, پنجاب, 31200, پاکستان",city,OpenStreetMap Nominatim
+liaqatpur,LiaqatPur,Liaquatpur,28.9349,70.9516,"لیاقت پور, تحصیل لیاقت پور, ضلع رحیم یار خان, بہاولپور ڈویژن, پنجاب, 64000, پاکستان",town,OpenStreetMap Nominatim
+lodhran,Lodhran,Lodhran,29.539,71.6344,"تحصیل لودھراں, ضلع لودھراں, ملتان ڈویژن, پنجاب, 59320, پاکستان",subdistrict,OpenStreetMap Nominatim
+mailsi,Mailsi,Mailsi,29.7989,72.1782,"میلسی, تحصیل میلسی, ضلع وہاڑی, ملتان ڈویژن, پنجاب, 61200, پاکستان",city,OpenStreetMap Nominatim
+malakwal,Malakwal,Malakwal,32.555,73.2124,"ملکوال, تحصیل ملکوال, ضلع منڈی بہاؤالدین, گجرات ڈویژن, پنجاب, 50530, پاکستان",town,OpenStreetMap Nominatim
+mamunkanjan,Mamunkanjan,Mamunkanjan,30.813,72.8093,"Mamunkanjan, تحصیل تاندلیانوالہ, ضلع فیصل آباد, فیصل آباد ڈویژن, پنجاب, پاکستان",village,OpenStreetMap Nominatim
+mananwala,Mananwala,Mananwala,31.5913,73.6918,"مانانوالہ‎, تحصیل شیخوپورہ, ضلع شیخوپورہ, لاہور ڈویژن, پنجاب, 39170, پاکستان",town,OpenStreetMap Nominatim
+mandibahaudin,MandiBahaudin,Mandi Bahauddin,32.5846,73.4914,"منڈی بہاؤالدین, تحصیل منڈی بہاؤالدین, ضلع منڈی بہاؤالدین, گجرات ڈویژن, پنجاب, 50400, پاکستان",city,OpenStreetMap Nominatim
+mianchannu,MianChannu,Mian Channu,30.4389,72.3551,"میاں چنوں, ضلع خانیوال, ملتان ڈویژن, پنجاب, 58000, پاکستان",town,OpenStreetMap Nominatim
+mianwali,Mianwali,Mianwali,32.5706,71.524,"میانوالی, تحصیل میانوالی, ضلع میانوالی, میانوالی ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+minchanabad,Minchanabad,Minchinabad,30.1629,73.5687,"منچن آباد, تحصیل منچن آباد, ضلع بہاولنگر, بہاولپور ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+mithatiwana,Mithatiwana,Mitha Tiwana,32.2415,72.1091,"مٹھہ ٹوانہ, تحصیل قائدآباد, ضلع خوشاب, سرگودھا ڈویژن, پنجاب, 41250, پاکستان",town,OpenStreetMap Nominatim
+multan,Multan,Multan,30.1978,71.472,"ملتان, Gulshan, ضلع ملتان, ملتان ڈویژن, پنجاب, 66000, پاکستان",city,OpenStreetMap Nominatim
+multanroadlahore,MultanRoadLahore,Lahore,31.5657,74.3142,"لاہور, تحصیل لاہور شہر, ضلع لاہور, لاہور ڈویژن, پنجاب, 54100, پاکستان",city,OpenStreetMap Nominatim
+muridke,Muridke,Muridke,31.8011,74.2541,"مریدکے, تحصیل مریدکے, ضلع شیخوپورہ, لاہور ڈویژن, پنجاب, 39000, پاکستان",city,OpenStreetMap Nominatim
+murree,Murree,Murree,33.9057,73.3927,"مری, تحصیل مری, ضلع مری, راولپنڈی ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+muzafarghar,MuzafarGhar,Muzaffargarh,30.0743,71.1906,"مظفر گڑھ, تحصیل مظفر گڑھ, ضلع مظفر گڑھ, ڈیرہ غازی خان ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+nankana,Nankana,Nankana Sahib,31.4549,73.7091,"ننكانہ صاحِب‬, تحصيل ننكانہ صاحب, ضلع ننكانہ صاحب, لاہور ڈویژن, پنجاب, 39100, پاکستان",town,OpenStreetMap Nominatim
+narangmandi,Narangmandi,Narang Mandi,31.9033,74.5134,"نارنگ منڈی‎, تحصیل مریدکے, ضلع شیخوپورہ, لاہور ڈویژن, پنجاب, 39050, پاکستان",town,OpenStreetMap Nominatim
+narowal,Narowal,Narowal,32.101,74.8722,"نارووال, تحصیل نارووال, ضلع نارووال, گوجرانوالہ ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+noshehrawirkan,Noshehrawirkan,Nowshera Virkan,31.9656,73.9732,"نوشہرہ ورکاں, تحصیل نوشہرہ ورکاں, ضلع گوجرانوالہ, گوجرانوالہ ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+okara,Okara,Okara,30.8091,73.4493,"اوکاڑہ, تحصیل اوکاڑہ, ضلع اوکاڑہ, ساہیوال ڈویژن, پنجاب, 42000, پاکستان",city,OpenStreetMap Nominatim
+pakpattan,PakPattan,Pakpattan,30.3423,73.3892,"پاکپتّن, تحصیل پاکپتن, ضلع پاکپتن, ساہیوال ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+pasroor,Pasroor,Pasrur,32.2639,74.6627,"پسرور, تحصیل پسرور, ضلع سیالکوٹ, گوجرانوالہ ڈویژن, پنجاب, 52460, پاکستان",city,OpenStreetMap Nominatim
+patoki,Patoki,Pattoki,31.0212,73.853,"پتّوكى, تحصيل پتّوكى, ضلع قصور, لاہور ڈویژن, پنجاب, 55300, پاکستان",city,OpenStreetMap Nominatim
+phoolnagar,PhoolNagar,Phool Nagar,31.2045,73.9404,"پُھول نگر‎, تحصيل پتّوكى, ضلع قصور, لاہور ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+phularwan,Phularwan,"Phularwan, Sargodha",32.3574,73.0128,"پھلروان, تحصیل بھلوال, ضلع سرگودھا, سرگودھا ڈویژن, پنجاب, 40570, پاکستان",town,OpenStreetMap Nominatim
+pinanwal,Pinanwal,Pinanwal,32.658,73.2783,"پننوال, تحصیل پنڈ دادن خان, ضلع جہلم, راولپنڈی ڈویژن, پنجاب, 49100, پاکستان",town,OpenStreetMap Nominatim
+pindibhattian,Pindibhattian,Pindi Bhattian,31.9,73.2714,"پنڈی بھٹیاں, تحصیل پنڈی بهٹیاں, ضلع حافظ آباد, گجرات ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+piplan,Piplan,Piplan,32.2887,71.3671,"پپلاں, تحصیل پپلاں, ضلع میانوالی, میانوالی ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+pirmahal,PirMahal,PirMahal,30.7655,72.4344,"پیر محل, تحصیل پیر محل, ضلع ٹوبہ ٹیک سنگھ, فیصل آباد ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+qadirpurrawan,Qadirpurrawan,Qadirpur Raan,,,,,OpenStreetMap Nominatim
+qiladedarsingh,Qiladedarsingh,Qila Didar Singh,32.1319,74.0152,"قلعہ دیدار سنگھ, تحصیل گوجرانوالہ صدر, ضلع گوجرانوالہ, گوجرانوالہ ڈویژن, پنجاب, 52330, پاکستان",town,OpenStreetMap Nominatim
+quaidabad,Quaidabad,Quaidabad,32.3392,71.8799,"قائدآباد, تحصیل قائدآباد, ضلع خوشاب, سرگودھا ڈویژن, پنجاب, 41300, پاکستان",town,OpenStreetMap Nominatim
+rahimyarkhan,RahimYarKhan,Rahim Yar Khan,28.4176,70.3037,"رحیم یار خان, تحصیل رحیم یار خان, ضلع رحیم یار خان, بہاولپور ڈویژن, پنجاب, 64200, پاکستان",city,OpenStreetMap Nominatim
+raiwind,Raiwind,Raiwind,31.2444,74.2138,"رائے ونڈ, تحصیل رائے ونڈ, ضلع لاہور, لاہور ڈویژن, پنجاب, 55150, پاکستان",city,OpenStreetMap Nominatim
+rajanpur,RajanPur,Rajanpur,29.1043,70.3283,"راجن پور, تحصیل راجن پور, ضلع راجن پور, ڈیرہ غازی خان ڈویژن, پنجاب, 33500, پاکستان",city,OpenStreetMap Nominatim
+rawalpindi,Rawalpindi,Rawalpindi,33.5915,73.0537,"راولپنڈی, صدر, تحصیل راولپنڈی شہر, ضلع راولپنڈی, راولپنڈی ڈویژن, پنجاب, 23451, پاکستان",city,OpenStreetMap Nominatim
+renalakhurd,RenalaKhurd,Renala Khurd,30.8783,73.5999,"رینالہ خورد, تحصیل رینالہ خورد, ضلع اوکاڑہ, ساہیوال ڈویژن, پنجاب, 56150, پاکستان",town,OpenStreetMap Nominatim
+sadiqabad,SadiqAbad,"Sadiqabad, Rahim Yar Khan District",28.3087,70.1283,"صادق آباد, تحصیل صادق آباد, ضلع رحیم یار خان, بہاولپور ڈویژن, پنجاب, 64350, پاکستان",city,OpenStreetMap Nominatim
+safdarabad,Safdarabad,Safdarabad,31.7313,73.5772,"صفدرآباد, تحصيل صفدرآباد, ضلع شیخوپورہ, لاہور ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+sahiwal,Sahiwal,Sahiwal,30.6715,73.1111,"ساہِيوال, تحصیل ساہیوال, ضلع ساہیوال, ساہیوال ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+sambrial,Sambrial,Sambrial,32.4756,74.3529,"سمبڑیال, تحصیل سمبڑیال, ضلع سیالکوٹ, گوجرانوالہ ڈویژن, پنجاب, 51071, پاکستان",city,OpenStreetMap Nominatim
+sanglahill,Sanglahill,Sangla Hill,31.7169,73.3761,"سانگلہ ہل, تحصيل سانگلہ ہل, ضلع ننكانہ صاحب, لاہور ڈویژن, پنجاب, 39600, پاکستان",town,OpenStreetMap Nominatim
+sargodha,Sargodha,Sargodha,32.089,72.6777,"سرگودھا, تحصیل سرگودھا, ضلع سرگودھا, سرگودھا ڈویژن, پنجاب, 40100, پاکستان",city,OpenStreetMap Nominatim
+shahjewana,Shahjewana,Shah Jiwana,,,,,OpenStreetMap Nominatim
+shahrsultan,ShahrSultan,Shahr Sultan,29.5748,71.0223,"شہر صلطان, تحصیل جتوئی, ضلع مظفر گڑھ, ڈیرہ غازی خان ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+shakargarh,Shakargarh,Shakargarh,32.2631,75.1605,"شکرگڑھ, تحصیل شکرگڑھ, ضلع نارووال, گوجرانوالہ ڈویژن, پنجاب, 51800, پاکستان",city,OpenStreetMap Nominatim
+sheikhupura,Sheikhupura,Sheikhupura,31.7085,73.9864,"شیخوپورہ, تحصیل شیخوپورہ, ضلع شیخوپورہ, لاہور ڈویژن, پنجاب, 39350, پاکستان",city,OpenStreetMap Nominatim
+shorkot,Shorkot,Shorkot,30.8349,72.0764,"شورکوٹ‎, تحصیل شورکوٹ, ضلع جھنگ, فیصل آباد ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+shujaabad,ShujaAbad,Shujabad,29.881,71.2932,"شجاع آباد‎, تحصیل شجاع آباد, ضلع ملتان, ملتان ڈویژن, پنجاب, 59220, پاکستان",city,OpenStreetMap Nominatim
+sialkot,Sialkot,Sialkot,32.4945,74.5416,"سیالکوٹ, تحصیل سیالکوٹ, ضلع سیالکوٹ, گوجرانوالہ ڈویژن, پنجاب, 51430, پاکستان",city,OpenStreetMap Nominatim
+sillanwali,Sillanwali,Sillanwali,31.8248,72.5399,"سلانوالی, تحصیل سلانوالی, ضلع سرگودھا, سرگودھا ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+sraialamgir,Sraialamgir,Sarai Alamgir,32.9019,73.7535,"سرائے عالمگیر, تحصیل سرائے عالمگیر, ضلع گجرات, گجرات ڈویژن, پنجاب, 50000, پاکستان",town,OpenStreetMap Nominatim
+sukheke,Sukheke,Sukheke,31.866,73.5039,"سکھیکی, تحصیل پنڈی بهٹیاں, ضلع حافظ آباد, گجرات ڈویژن, پنجاب, پاکستان",town,OpenStreetMap Nominatim
+summandri,Summandri,Samundri,31.0651,72.9588,"سمندری, تحصیل سمندری, ضلع فیصل آباد, فیصل آباد ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+talagang,TALAGANG,TALAGANG,32.9241,72.414,"تلہ گنگ, تحصیل تلہ گنگ, ضلع تلہ گنگ, میانوالی ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+tandlianwala,Tandlianwala,Tandlianwala,31.0322,73.133,"تاندلیانوالہ‎, تحصیل تاندلیانوالہ, ضلع فیصل آباد, فیصل آباد ڈویژن, پنجاب, 37150, پاکستان",city,OpenStreetMap Nominatim
+taunsasharif,Taunsasharif,Taunsa,30.7026,70.6511,"تونسہ شریف, تحصیل تونسہ, ضلع تونسہ, ڈیرہ غازی خان ڈویژن, پنجاب, پاکستان",city,OpenStreetMap Nominatim
+ttsingh,TTSingh,Toba Tek Singh,30.9777,72.4861,"ٹوبہ ٹیک سنگھ‎, تحصیل ٹوبہ ٹیک سنگھ, ضلع ٹوبہ ٹیک سنگھ, فیصل آباد ڈویژن, پنجاب, 36050, پاکستان",city,OpenStreetMap Nominatim
+vehari,Vehari,Vehari,30.048,72.3564,"وہاڑی, تحصیل وہاڑی, ضلع وہاڑی, ملتان ڈویژن, پنجاب, 61100, پاکستان",city,OpenStreetMap Nominatim
+warberten,Warberten,Warburton,31.5405,73.8328,"واربرٹن, تحصيل ننكانہ صاحب, ضلع ننكانہ صاحب, لاہور ڈویژن, پنجاب, 39180, پاکستان",town,OpenStreetMap Nominatim
+wazirabad,Wazirabad,Wazirabad,32.4417,74.1182,"وزیر آباد, تحصيل وزير آباد, ضلع وزیر آباد, گجرات ڈویژن, پنجاب, 52000, پاکستان",city,OpenStreetMap Nominatim
+yazman,Yazman,Yazman,29.1242,71.7483,"يزمان‎, تحصیل یزمان, ضلع بہاولپور, بہاولپور ڈویژن, پنجاب, 63210, پاکستان",town,OpenStreetMap Nominatim

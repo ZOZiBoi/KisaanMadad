@@ -1,5 +1,9 @@
 package com.kisaanmadad.app.data
 
+import com.kisaanmadad.app.data.remote.WeatherDayDto
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.cos
@@ -10,7 +14,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/** One day of NASA POWER meteorological inputs (T2M_MAX, T2M_MIN, RH2M, WS2M, ALLSKY_SFC_SW_DWN, PRECTOTCORR). */
+/**
+ * One forecast day of FAO-56 inputs (from GET /weather: Open-Meteo). [complete] is false when
+ * humidity, wind or solar radiation is missing; Penman-Monteith then falls back to Hargreaves.
+ */
 data class WeatherDay(
     val label: String,
     val date: String,
@@ -21,6 +28,8 @@ data class WeatherDay(
     val windU2: Double,
     val solarRs: Double, // MJ m-2 day-1
     val precipMm: Double,
+    val condition: String = "",
+    val complete: Boolean = true,
 ) {
     val tMean: Double get() = (tMax + tMin) / 2
 }
@@ -89,23 +98,19 @@ object IrrigationEngine {
     private const val SIGMA = 4.903e-9 // Stefan-Boltzmann, MJ K-4 m-2 day-1
     private const val CUSEC_M3_PER_H = 101.94
 
-    /** Mock NASA POWER response for the coming week around 22 Oct (DOY 295). */
-    fun weekWeather(d: District): List<WeatherDay> {
-        val offset = (d.rabiMeanTemp - 17.5) * 1.2
-        val labels = listOf("Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed")
-        val dates = listOf("22 Oct", "23 Oct", "24 Oct", "25 Oct", "26 Oct", "27 Oct", "28 Oct")
-        val tMax = listOf(33.4, 32.8, 31.6, 29.9, 30.8, 32.1, 32.9)
-        val tMin = listOf(18.2, 17.9, 17.1, 16.4, 16.0, 16.8, 17.5)
-        val rh = listOf(52.0, 55.0, 61.0, 72.0, 64.0, 57.0, 54.0)
-        val u2 = listOf(1.6, 1.9, 2.4, 2.8, 2.1, 1.7, 1.5)
-        val rs = listOf(17.8, 17.2, 14.9, 11.6, 15.8, 17.4, 17.6)
-        val p = listOf(0.0, 0.0, 1.2, 8.6, 2.4, 0.0, 0.0)
-        return labels.indices.map {
-            WeatherDay(
-                labels[it], dates[it], 295 + it,
-                tMax[it] + offset, tMin[it] + offset, rh[it], u2[it], rs[it], p[it],
-            )
-        }
+    /** Forecast days from the API, labelled for the schedule (e.g. "Thu", "23 Oct"). */
+    fun weatherDays(days: List<WeatherDayDto>): List<WeatherDay> = days.mapNotNull { d ->
+        val date = runCatching { LocalDate.parse(d.date) }.getOrNull() ?: return@mapNotNull null
+        val tMax = d.tMax ?: return@mapNotNull null
+        val tMin = d.tMin ?: return@mapNotNull null
+        WeatherDay(
+            date.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)),
+            date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)),
+            date.dayOfYear,
+            tMax, tMin, d.rhMean ?: 0.0, d.windU2 ?: 0.0, d.solarRs ?: 0.0, d.precipMm ?: 0.0,
+            condition = d.condition ?: "",
+            complete = d.rhMean != null && d.windU2 != null && d.solarRs != null,
+        )
     }
 
     private fun satVp(t: Double) = 0.6108 * exp(17.27 * t / (t + 237.3))
@@ -152,10 +157,12 @@ object IrrigationEngine {
         areaHa: Double,
         method: IrrigationMethod,
         dischargeCusec: Double,
-        nasaAvailable: Boolean,
+        weather: List<WeatherDay>,
+        fullInputs: Boolean,
     ): IrrigationPlan {
         val kc = crop.kc(stage)
-        val et0Method = if (nasaAvailable) Et0Method.PENMAN_MONTEITH else Et0Method.HARGREAVES
+        val penman = fullInputs && weather.all { it.complete }
+        val et0Method = if (penman) Et0Method.PENMAN_MONTEITH else Et0Method.HARGREAVES
         // Readily-available-water trigger grows with rooting depth through the season
         val thresholdMm = when (stage) {
             GrowthStage.INITIAL -> 10.0
@@ -164,8 +171,8 @@ object IrrigationEngine {
             GrowthStage.LATE -> 20.0
         }
         var deficit = thresholdMm * 0.55
-        val days = weekWeather(district).map { w ->
-            val et0 = if (nasaAvailable) penmanMonteith(w, district) else hargreaves(w, district)
+        val days = weather.map { w ->
+            val et0 = if (penman) penmanMonteith(w, district) else hargreaves(w, district)
             val etc = kc * et0
             val pe = if (w.precipMm > 2) w.precipMm * 0.8 else 0.0
             val net = max(0.0, etc - pe)

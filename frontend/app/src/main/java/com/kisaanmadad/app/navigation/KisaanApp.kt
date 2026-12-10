@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
@@ -22,12 +24,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kisaanmadad.app.data.AppState
+import com.kisaanmadad.app.data.remote.KisaanApi
+import com.kisaanmadad.app.data.remote.Session
 import com.kisaanmadad.app.ui.screens.auth.*
 import com.kisaanmadad.app.ui.screens.crops.CropDetailScreen
 import com.kisaanmadad.app.ui.screens.crops.CropRecommendationScreen
 import com.kisaanmadad.app.ui.screens.finance.FinanceScreen
 import com.kisaanmadad.app.ui.screens.forecast.ForecastScreen
-import com.kisaanmadad.app.ui.screens.forecast.ModelInsightsScreen
 import com.kisaanmadad.app.ui.screens.forecast.PriceAlertsScreen
 import com.kisaanmadad.app.ui.screens.home.HomeScreen
 import com.kisaanmadad.app.ui.screens.home.NotificationsScreen
@@ -37,10 +41,12 @@ import com.kisaanmadad.app.ui.screens.settings.DataSyncScreen
 import com.kisaanmadad.app.ui.screens.settings.LanguageScreen
 import com.kisaanmadad.app.ui.screens.settings.SettingsScreen
 import com.kisaanmadad.app.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun KisaanApp() {
     val nav = rememberNavController()
+    val scope = rememberCoroutineScope()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val showBottomBar = BottomTabs.any { it.route == route }
@@ -71,21 +77,38 @@ fun KisaanApp() {
         ) {
             // ---------------- Onboarding & authentication ----------------
             composable(Routes.SPLASH) {
+                LaunchedEffect(Unit) {
+                    // Refresh the cached profile in the background; offline starts keep local state.
+                    if (Session.isSignedIn) {
+                        AppState.email = Session.email.orEmpty()
+                        runCatching { AppState.applyProfile(KisaanApi.me()) }
+                    }
+                }
                 SplashScreen(onFinished = {
-                    nav.navigate(Routes.ONBOARDING) { popUpTo(Routes.SPLASH) { inclusive = true } }
+                    val target = when {
+                        !Session.isSignedIn -> Routes.ONBOARDING
+                        Session.profileComplete -> Routes.HOME
+                        else -> Routes.PROFILE_SETUP
+                    }
+                    nav.navigate(target) { popUpTo(Routes.SPLASH) { inclusive = true } }
                 })
             }
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(onDone = { nav.navigate(Routes.LOGIN) })
             }
             composable(Routes.LOGIN) {
-                LoginScreen(onContinue = { phone -> nav.navigate(Routes.otp(phone)) })
+                LoginScreen(onContinue = { nav.navigate(Routes.OTP) })
             }
-            composable(Routes.OTP, arguments = listOf(navArgument("phone") { type = NavType.StringType })) { e ->
+            composable(Routes.OTP) {
                 OtpScreen(
-                    phone = e.arguments?.getString("phone").orEmpty(),
                     onBack = { nav.popBackStack() },
-                    onVerified = { nav.navigate(Routes.PROFILE_SETUP) },
+                    onVerified = { isNewUser ->
+                        if (isNewUser) {
+                            nav.navigate(Routes.PROFILE_SETUP)
+                        } else {
+                            nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
+                        }
+                    },
                 )
             }
             composable(Routes.PROFILE_SETUP) {
@@ -101,7 +124,6 @@ fun KisaanApp() {
             composable(Routes.HOME) { HomeScreen(onNavigate = { nav.navigate(it) }) }
             composable(Routes.FORECAST) {
                 ForecastScreen(
-                    onOpenInsights = { nav.navigate(Routes.MODEL_INSIGHTS) },
                     onOpenAlerts = { nav.navigate(Routes.PRICE_ALERTS) },
                 )
             }
@@ -114,7 +136,6 @@ fun KisaanApp() {
             composable(Routes.FINANCE) { FinanceScreen() }
 
             // ---------------- Detail screens ----------------
-            composable(Routes.MODEL_INSIGHTS) { ModelInsightsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.PRICE_ALERTS) { PriceAlertsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.CROP_DETAIL, arguments = listOf(navArgument("name") { type = NavType.StringType })) { e ->
                 CropDetailScreen(
@@ -130,7 +151,10 @@ fun KisaanApp() {
                 SettingsScreen(
                     onBack = { nav.popBackStack() },
                     onNavigate = { nav.navigate(it) },
-                    onSignOut = { nav.navigate(Routes.LOGIN) { popUpTo(nav.graph.id) { inclusive = true } } },
+                    onSignOut = {
+                        scope.launch { KisaanApi.logout() }
+                        nav.navigate(Routes.LOGIN) { popUpTo(nav.graph.id) { inclusive = true } }
+                    },
                 )
             }
             composable(Routes.LANGUAGE) { LanguageScreen(onBack = { nav.popBackStack() }) }

@@ -4,60 +4,72 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kisaanmadad.app.data.remote.ProfileDto
 
 /**
- * In-memory app state used by the UI prototype. In production this is backed by the local
- * SQLite cache (offline-first) and synchronised with the FastAPI / PostgreSQL backend.
+ * App-wide UI state. Profile, alert rules, notifications and expenses are loaded from the backend
+ * (see Sync); API responses are cached on the device for offline use (KisaanApi.cachedGet).
  */
 object AppState {
     // Policymaker profile (Policymaker entity, Table 4.9)
     var name by mutableStateOf("Ayesha Siddiqui")
     var designation by mutableStateOf("Deputy Director, Planning")
     var department by mutableStateOf("Agriculture Department, Punjab")
-    var phone by mutableStateOf("+92 300 1234567")
+    var email by mutableStateOf("")
     var district by mutableStateOf(Districts[1])
     var jurisdictionHa by mutableStateOf(12_500.0)
     var language by mutableStateOf(AppLanguage.ENGLISH)
     var shareLocation by mutableStateOf(true)
 
-    // Connectivity / sync (offline-first caching, Sec. 6.4.1)
+    // Connectivity / sync. offlineMode is the user's "use saved data only" choice; servedFromCache
+    // is set when the last response came from the offline cache because the server was unreachable.
     var offlineMode by mutableStateOf(false)
+    var servedFromCache by mutableStateOf(false)
     var nasaPowerAvailable by mutableStateOf(true)
-    var lastSync by mutableStateOf("Today, 09:42")
-    var refreshInterval by mutableStateOf("Every 6 hours")
+    var lastSyncMillis by mutableStateOf(0L)
+    val lastSync: String get() = relativeTime(lastSyncMillis)
 
-    // Notification preferences
+    // Background alert check interval and notifications (see AlertWorker)
+    var refreshInterval by mutableStateOf("Every 6 hours")
     var pushEnabled by mutableStateOf(true)
-    var irrigationReminders by mutableStateOf(true)
-    var weeklyDigest by mutableStateOf(false)
 
     // Crop recommendation — last run is kept so the detail screen can read it
     var lastRecommendation by mutableStateOf<List<CropScore>>(emptyList())
     var lastRecommendationInput by mutableStateOf<RecommendationInput?>(null)
 
-    val expenses = mutableStateListOf(
-        Expense(1, ExpenseCategory.SEED, 1_850_000.0, "Certified wheat seed — Akbar-19", "02 Nov"),
-        Expense(2, ExpenseCategory.FERTILIZER, 3_420_000.0, "DAP at sowing + Urea split", "05 Nov"),
-        Expense(3, ExpenseCategory.IRRIGATION, 960_000.0, "Tubewell diesel & abiana", "12 Nov"),
-        Expense(4, ExpenseCategory.LABOUR, 1_240_000.0, "Sowing & weeding crews", "15 Nov"),
-        Expense(5, ExpenseCategory.PESTICIDE, 610_000.0, "Weedicide (broad-leaf)", "02 Dec"),
-        Expense(6, ExpenseCategory.TRANSPORT, 480_000.0, "Farm-to-mandi haulage", "18 Apr"),
-        Expense(7, ExpenseCategory.ARTHI, 395_000.0, "Commission @ 1.5%", "20 Apr"),
-    )
+    /** Copies the server profile (GET/PUT /me) into the UI state. */
+    fun applyProfile(p: ProfileDto) {
+        email = p.email
+        p.name?.let { name = it }
+        p.designation?.let { designation = it }
+        p.department?.let { department = it }
+        Districts.firstOrNull { it.id == p.districtId }?.let { district = it }
+        p.jurisdictionHa?.let { jurisdictionHa = it }
+        language = if (p.prefLanguage == "ur") AppLanguage.URDU else AppLanguage.ENGLISH
+        shareLocation = p.shareLocation
+    }
 
-    val alertRules = mutableStateListOf(
-        PriceAlertRule(1, Commodity.COTTON, "Multan Ghalla Mandi", AlertKind.PRICE_SPIKE, 10, true),
-        PriceAlertRule(2, Commodity.WHEAT, "Faisalabad Grain Market", AlertKind.PRICE_SPIKE, 10, true),
-        PriceAlertRule(3, Commodity.RICE, "Gujranwala", AlertKind.ANOMALY, 0, true),
-        PriceAlertRule(4, Commodity.WHEAT, "Lahore (Badami Bagh)", AlertKind.PRICE_DROP, 8, false),
-    )
+    // Server-backed lists (filled by Sync); empty until the first successful load.
+    val expenses = mutableStateListOf<Expense>()
+    val alertRules = mutableStateListOf<PriceAlertRule>()
+    val notices = mutableStateListOf<Notice>()
 
-    val notices = mutableStateListOf(
-        Notice("Cotton forecast +10.6% in 30 days", "Multan Ghalla Mandi median forecast crossed your 10% short-term threshold. Upper bound Rs 10,180 / 40 kg.", "12 min ago", NoticeType.PRICE, true),
-        Notice("Irrigation window: Saturday", "Faisalabad wheat (development stage) reaches its soil-water trigger. 1.9 M m³ gross requirement across the command area.", "1 h ago", NoticeType.IRRIGATION, true),
-        Notice("Anomaly detected — Rice, Gujranwala", "Today's average price deviates 2.7σ from the CNN-LSTM expected band. Possible supply shock.", "3 h ago", NoticeType.PRICE, true),
-        Notice("Wheat ranked #1 for Rabi sowing", "Suitability index 91/100 for Faisalabad given current NASA POWER climatology and canal supply.", "Yesterday", NoticeType.RECOMMENDATION, false),
-        Notice("Hargreaves fallback used", "NASA POWER wind/humidity feed was incomplete on 20 Oct. ET₀ estimated with Hargreaves-Samani.", "2 days ago", NoticeType.SYSTEM, false),
-        Notice("Mandi data synchronised", "PAMRA & AMIS daily prices cached for offline use (1,248 records).", "2 days ago", NoticeType.SYSTEM, false),
-    )
+    /** Records a successful server response (shown as "Last synchronised"). */
+    fun markSynced() {
+        lastSyncMillis = System.currentTimeMillis()
+        com.kisaanmadad.app.data.remote.Session.lastSyncMillis = lastSyncMillis
+    }
+}
+
+
+/** "Just now", "12 min ago", "3 h ago", or a date; "never" before the first sync. */
+fun relativeTime(millis: Long): String {
+    if (millis <= 0L) return "never"
+    val minutes = (System.currentTimeMillis() - millis) / 60_000
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "$minutes min ago"
+        minutes < 24 * 60 -> "${minutes / 60} h ago"
+        else -> java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
+    }
 }
