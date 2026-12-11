@@ -232,6 +232,37 @@ def verify_otp(body: OtpVerifyIn, session: Session = Depends(get_session)):
     return {**tokens, "is_new_user": is_new_user, "policymaker": None if is_new_user else profile_json(user)}
 
 
+DEMO_PROFILE = {
+    "name": "Demo Officer",
+    "designation": "Deputy Director, Planning",
+    "department": "Agriculture Department, Punjab",
+    "district_id": "faisalabad",
+    "jurisdiction_ha": 12500.0,
+}
+
+
+@router.post("/auth/demo")
+def demo_sign_in(session: Session = Depends(get_session)):
+    """Sign in to the demo account without an emailed code. Only when KISAANMADAD_DEMO_MODE is on."""
+    if not settings.demo_mode:
+        raise ApiError(404, "DEMO_DISABLED", "Demo mode is not enabled on this server")
+    email = _normalize_email(settings.demo_email)
+    user = session.scalars(select(Policymaker).where(Policymaker.email == email)).first()
+    if user is None:
+        user = Policymaker(email=email)
+        session.add(user)
+    for key, value in DEMO_PROFILE.items():
+        if getattr(user, key) is None:
+            setattr(user, key, value)
+    if user.consent_accepted_at is None:
+        user.consent_accepted_at = utcnow()
+    session.flush()
+    tokens = _issue_tokens(session, user)
+    session.commit()
+    log.info("Demo sign-in as %s", email)
+    return {**tokens, "is_new_user": False, "policymaker": profile_json(user)}
+
+
 @router.post("/auth/refresh")
 def refresh(body: RefreshIn, session: Session = Depends(get_session)):
     stored = session.get(RefreshToken, _hash_token(body.refresh_token))

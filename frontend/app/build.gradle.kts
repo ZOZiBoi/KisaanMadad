@@ -34,6 +34,14 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // For live demos: optimised like release (Compose in a debuggable build is several times
+        // slower), but allowed to reach a local HTTP backend and signed with the debug key.
+        create("demo") {
+            initWith(getByName("release"))
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

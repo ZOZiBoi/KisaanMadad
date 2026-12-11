@@ -77,6 +77,9 @@ The app signs users in with their email address plus a 6-digit OTP delivered by 
 - `is_new_user` is true until the profile has been created with consent (`PUT /me`). True sends the app to **Profile setup**; false sends it to **Home**.
 - Errors: `OTP_INVALID` (with `attempts_remaining`), `OTP_EXPIRED`, `OTP_TOO_MANY_ATTEMPTS` (after 5 wrong codes).
 
+### `POST /auth/demo`
+Demo mode only (`KISAANMADAD_DEMO_MODE=true`; otherwise `404 DEMO_DISABLED`). Signs in to the demo account without an emailed code and returns the same body as `/auth/otp/verify`, with `is_new_user: false` and a complete profile. `GET /health` reports `demo_mode` so the sign-in screen knows whether to offer it.
+
 ### `POST /auth/refresh`
 Takes `{ "refresh_token": "…" }` and returns a new token pair. Refresh tokens rotate: each one works once (`401 REFRESH_INVALID` afterwards).
 

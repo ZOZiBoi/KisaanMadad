@@ -11,13 +11,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import android.util.Log
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
+import com.kisaanmadad.app.BuildConfig
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -50,6 +54,26 @@ fun KisaanApp() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val showBottomBar = BottomTabs.any { it.route == route }
+
+    // Debug trace of every navigation (logcat tag KMNav), used by the navigation tests.
+    DisposableEffect(nav) {
+        val listener = NavController.OnDestinationChangedListener { controller, destination, _ ->
+            if (BuildConfig.DEBUG || BuildConfig.BUILD_TYPE == "demo") {
+                val stack = controller.currentBackStack.value.mapNotNull { it.destination.route }
+                Log.d("KMNav", "dest=${destination.route} stack=${stack.joinToString(">")}")
+            }
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { nav.removeOnDestinationChangedListener(listener) }
+    }
+
+    // A rejected refresh token means the user is signed out: go back to sign-in instead of
+    // leaving every screen failing with "unauthorised".
+    LaunchedEffect(AppState.sessionExpired) {
+        if (AppState.sessionExpired && route != Routes.LOGIN) {
+            nav.navigate(Routes.LOGIN) { popUpTo(nav.graph.id) { inclusive = true } }
+        }
+    }
 
     Scaffold(
         containerColor = Backdrop,
@@ -97,7 +121,10 @@ fun KisaanApp() {
                 OnboardingScreen(onDone = { nav.navigate(Routes.LOGIN) })
             }
             composable(Routes.LOGIN) {
-                LoginScreen(onContinue = { nav.navigate(Routes.OTP) })
+                LoginScreen(
+                    onContinue = { nav.navigate(Routes.OTP) },
+                    onDemoSignedIn = { nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } } },
+                )
             }
             composable(Routes.OTP) {
                 OtpScreen(
@@ -121,7 +148,12 @@ fun KisaanApp() {
             }
 
             // ---------------- Main tabs ----------------
-            composable(Routes.HOME) { HomeScreen(onNavigate = { nav.navigate(it) }) }
+            composable(Routes.HOME) {
+                // Links to a module open it as a tab, exactly like the bottom bar.
+                HomeScreen(onNavigate = { target ->
+                    if (BottomTabs.any { it.route == target }) nav.navigateTab(target) else nav.navigate(target)
+                })
+            }
             composable(Routes.FORECAST) {
                 ForecastScreen(
                     onOpenAlerts = { nav.navigate(Routes.PRICE_ALERTS) },
@@ -141,8 +173,10 @@ fun KisaanApp() {
                 CropDetailScreen(
                     name = e.arguments?.getString("name").orEmpty(),
                     onBack = { nav.popBackStack() },
-                    onPlanIrrigation = { nav.navigateTab(Routes.IRRIGATION) },
-                    onPlanFinance = { nav.navigateTab(Routes.FINANCE) },
+                    // Close the detail page first, so the Crops tab reopens on its list (with the tab
+                    // bar) rather than restoring this page, which has none.
+                    onPlanIrrigation = { nav.popBackStack(); nav.navigateTab(Routes.IRRIGATION) },
+                    onPlanFinance = { nav.popBackStack(); nav.navigateTab(Routes.FINANCE) },
                 )
             }
             composable(Routes.WEATHER) { WeatherScreen(onBack = { nav.popBackStack() }) }
@@ -153,7 +187,8 @@ fun KisaanApp() {
                     onNavigate = { nav.navigate(it) },
                     onSignOut = {
                         scope.launch { KisaanApi.logout() }
-                        nav.navigate(Routes.LOGIN) { popUpTo(nav.graph.id) { inclusive = true } }
+                        // Back to the start of the flow (onboarding, then sign-in), as on first launch.
+                        nav.navigate(Routes.ONBOARDING) { popUpTo(nav.graph.id) { inclusive = true } }
                     },
                 )
             }
@@ -167,6 +202,15 @@ fun KisaanApp() {
 }
 
 private fun NavHostController.navigateTab(route: String) {
+    if (route == Routes.HOME) {
+        // Home is the root of the back stack, so going home pops everything above it (saving that
+        // tab's state). Navigating to it with restoreState instead restored the tab being left,
+        // which locked the user out of Home after opening a module from a Home link.
+        if (!popBackStack(Routes.HOME, inclusive = false, saveState = true)) {
+            navigate(Routes.HOME) { popUpTo(graph.id) { inclusive = true }; launchSingleTop = true }
+        }
+        return
+    }
     navigate(route) {
         popUpTo(Routes.HOME) { saveState = true }
         launchSingleTop = true

@@ -211,3 +211,41 @@ def test_a_recreated_rule_alerts_again_after_its_id_is_reused(client):
     # Whether the rule triggers depends on the data; if the first did, the recreated one must too.
     assert count() - after_first == after_first - start
     client.delete(f"/api/v1/alerts/rules/{second['rule_id']}")
+
+
+def test_demo_sign_in_is_refused_when_off(client, monkeypatch):
+    from dataclasses import replace
+
+    import kisaanmadad.api as api
+    import kisaanmadad.auth as auth
+
+    # Set explicitly: a developer's .env may turn demo mode on.
+    monkeypatch.setattr(auth, "settings", replace(auth.settings, demo_mode=False))
+    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    response = client.post("/api/v1/auth/demo", headers={"Authorization": ""})
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "DEMO_DISABLED"
+    assert client.get("/api/v1/health").json()["demo_mode"] is False
+
+
+def test_demo_mode_is_off_by_default(monkeypatch):
+    from kisaanmadad.config import _env_bool
+
+    monkeypatch.delenv("KISAANMADAD_DEMO_MODE", raising=False)
+    assert _env_bool("KISAANMADAD_DEMO_MODE") is False
+
+
+def test_demo_sign_in_gives_a_complete_profile(client, monkeypatch):
+    from dataclasses import replace
+
+    import kisaanmadad.auth as auth
+
+    monkeypatch.setattr(auth, "settings", replace(auth.settings, demo_mode=True, demo_email="demo@example.com"))
+    body = client.post("/api/v1/auth/demo", headers={"Authorization": ""}).json()
+    assert body["is_new_user"] is False
+    assert body["policymaker"]["email"] == "demo@example.com"
+    assert body["policymaker"]["district_id"] == "faisalabad" and body["policymaker"]["consent"]["pii"]
+    me = client.get("/api/v1/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200 and me.json()["name"] == "Demo Officer"
+    again = client.post("/api/v1/auth/demo", headers={"Authorization": ""}).json()
+    assert again["policymaker"]["policymaker_id"] == body["policymaker"]["policymaker_id"]

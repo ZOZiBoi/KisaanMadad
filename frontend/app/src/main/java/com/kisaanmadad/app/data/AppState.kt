@@ -24,6 +24,8 @@ object AppState {
     // Connectivity / sync. offlineMode is the user's "use saved data only" choice; servedFromCache
     // is set when the last response came from the offline cache because the server was unreachable.
     var offlineMode by mutableStateOf(false)
+    // Set when the refresh token is rejected; the app returns to sign-in (KisaanApp).
+    var sessionExpired by mutableStateOf(false)
     var servedFromCache by mutableStateOf(false)
     var nasaPowerAvailable by mutableStateOf(true)
     var lastSyncMillis by mutableStateOf(0L)

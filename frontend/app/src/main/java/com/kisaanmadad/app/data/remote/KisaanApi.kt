@@ -51,6 +51,11 @@ object KisaanApi {
         post<OtpVerifyBody, TokenResponse>("auth/otp/verify", OtpVerifyBody(requestId, email, code), auth = false)
             .also { Session.saveTokens(it); Session.email = email }
 
+    /** Demo mode: signs in to the server's demo account without an emailed code (only if the server allows it). */
+    suspend fun demoSignIn(): TokenResponse =
+        post<DemoBody, TokenResponse>("auth/demo", DemoBody(), auth = false)
+            .also { Session.saveTokens(it); Session.email = it.policymaker?.email }
+
     suspend fun logout() {
         val token = Session.refreshToken
         try {
@@ -242,6 +247,7 @@ object KisaanApi {
         val response = call(request("auth/refresh").post(encode(RefreshBody(refresh))).build(), null)
         if (response.first == 401) {
             Session.clear()
+            AppState.sessionExpired = true
             throw ApiException("SESSION_EXPIRED", "Your session expired. Please sign in again.", 401)
         }
         val tokens = json.decodeFromString<TokenResponse>(unwrap(response))

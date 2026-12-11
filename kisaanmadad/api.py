@@ -74,6 +74,7 @@ def health(request: Request):
         "data_as_of": str(store.data_end.date()) if store is not None else None,
         "refresh": getattr(request.app.state, "refresh", None),
         "version": VERSION,
+        "demo_mode": settings.demo_mode,
         "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
 

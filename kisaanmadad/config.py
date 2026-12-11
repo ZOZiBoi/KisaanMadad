@@ -50,6 +50,10 @@ class Settings:
     # Daily AMIS refresh: re-download the current year, re-clean, reload, re-evaluate alerts.
     auto_refresh: bool = _env_bool("KISAANMADAD_AUTO_REFRESH", True)
     refresh_hours: float = float(os.environ.get("KISAANMADAD_REFRESH_HOURS", 24))
+    # Demo mode: POST /auth/demo signs in to one demo account without an emailed code.
+    # Off by default; never enable it on a server with real users.
+    demo_mode: bool = _env_bool("KISAANMADAD_DEMO_MODE")
+    demo_email: str = os.environ.get("KISAANMADAD_DEMO_EMAIL", "demo@kisaanmadad.app")
 
 
 settings = Settings()

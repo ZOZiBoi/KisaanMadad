@@ -258,9 +258,11 @@ private fun FloatingChip(text: String, accent: Color) {
 private val EmailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
 @Composable
-fun LoginScreen(onContinue: () -> Unit) {
+fun LoginScreen(onContinue: () -> Unit, onDemoSignedIn: () -> Unit = {}) {
     var email by remember { mutableStateOf(PendingLogin.email) }
     var loading by remember { mutableStateOf(false) }
+    var demoAvailable by remember { mutableStateOf(false) }
+    var demoLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val trimmed = email.trim()
@@ -285,6 +287,33 @@ fun LoginScreen(onContinue: () -> Unit) {
                 }
             } finally {
                 loading = false
+            }
+        }
+    }
+
+    // The server decides whether demo mode is available (KISAANMADAD_DEMO_MODE).
+    LaunchedEffect(Unit) {
+        if (AppState.sessionExpired) {
+            error = "Your session expired. Please sign in again."
+            AppState.sessionExpired = false
+        }
+        demoAvailable = runCatching { KisaanApi.health().demoMode }.getOrDefault(false)
+    }
+
+    fun startDemo() {
+        demoLoading = true
+        error = null
+        scope.launch {
+            try {
+                val tokens = KisaanApi.demoSignIn()
+                tokens.policymaker?.let(AppState::applyProfile)
+                AppState.email = Session.email.orEmpty()
+                Session.profileComplete = true
+                onDemoSignedIn()
+            } catch (e: ApiException) {
+                error = e.message
+            } finally {
+                demoLoading = false
             }
         }
     }
@@ -316,6 +345,19 @@ fun LoginScreen(onContinue: () -> Unit) {
                 color = Forest600,
             )
             PrimaryButton("Send OTP", onClick = ::sendCode, enabled = valid, loading = loading, icon = Icons.Rounded.Lock)
+            if (demoAvailable) {
+                PrimaryButton(
+                    "Continue in demo mode", onClick = ::startDemo, loading = demoLoading,
+                    icon = Icons.Rounded.PlayCircle, container = WheatDeep,
+                )
+                Text(
+                    "Demo mode signs in to a sample planner account on this server, without an email code.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TrustBadge(Icons.Rounded.VerifiedUser, if (com.kisaanmadad.app.BuildConfig.API_BASE_URL.startsWith("https")) "TLS encrypted" else "One-time code", Modifier.weight(1f))
                 TrustBadge(Icons.Rounded.PrivacyTip, "No PII without consent", Modifier.weight(1f))
@@ -702,7 +744,7 @@ private fun OnboardingPreview() = KisaanMadadTheme { OnboardingScreen {} }
 
 @Preview(showBackground = true, heightDp = 820)
 @Composable
-private fun LoginPreview() = KisaanMadadTheme { LoginScreen {} }
+private fun LoginPreview() = KisaanMadadTheme { LoginScreen(onContinue = {}) }
 
 @Preview(showBackground = true, heightDp = 820)
 @Composable

@@ -74,11 +74,22 @@ The emulator reaches your computer's server at `http://10.0.2.2:8000/api/v1/`, t
 sh ./gradlew assembleDebug -Pkisaanmadad.apiBaseUrl=http://192.168.1.20:8000/api/v1/
 ```
 
+**For a live demo, use the `demo` build.** Debug builds run Jetpack Compose several times slower, which can make screens stutter or show "isn't responding" on a busy emulator. The `demo` build is optimised like a release build but can still reach a local HTTP server:
+
+```sh
+sh ./gradlew assembleDemo
+adb install -r app/build/outputs/apk/demo/app-demo.apk
+```
+
+Give the emulator at least 4 GB of RAM (Device Manager → Edit → Advanced → RAM).
+
 ### 5. Sign in for the first time
 
 1. Enter any email address in the app and request a code.
 2. Copy the 6-digit code from the server log (see step 1, `KISAANMADAD_SMTP_HOST`).
 3. Complete your profile: name, designation and district.
+
+**Demo mode (no email code).** Add `KISAANMADAD_DEMO_MODE=true` to `.env` and restart the server. The sign-in screen then shows **Continue in demo mode**, which signs in to one demo account (`KISAANMADAD_DEMO_EMAIL`, default `demo@kisaanmadad.app`) with a filled-in profile. Signing out returns to the onboarding screens, so the whole first-launch flow can be shown again. Never enable demo mode on a server with real users.
 
 ### Troubleshooting
 
@@ -87,6 +98,7 @@ sh ./gradlew assembleDebug -Pkisaanmadad.apiBaseUrl=http://192.168.1.20:8000/api
 | Server stops with "Price history not found" | Run step 2. |
 | Everyone is signed out after a restart | Set `KISAANMADAD_JWT_SECRET` in `.env`. |
 | The app says it is offline or can't connect | Check the server is running on port 8000. On a physical phone, build with your computer's IP address (step 4). |
+| Screens freeze or show "isn't responding" | Use the `demo` build and give the emulator 4 GB of RAM (step 4). |
 | The sign-in code never arrives | Leave `KISAANMADAD_SMTP_HOST` empty and read the code from the server log. |
 
 ## Project details

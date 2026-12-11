@@ -485,4 +485,11 @@ data class SeasonNormalDto(@SerialName("mean_temp_c") val meanTempC: Double, @Se
 data class DistrictClimateDto(val rabi: SeasonNormalDto, val kharif: SeasonNormalDto, val normal: String)
 
 @Serializable
-data class HealthDto(val status: String, @SerialName("data_as_of") val dataAsOf: String? = null)
+data class HealthDto(
+    val status: String,
+    @SerialName("data_as_of") val dataAsOf: String? = null,
+    @SerialName("demo_mode") val demoMode: Boolean = false,
+)
+
+@Serializable
+data class DemoBody(val demo: Boolean = true)
